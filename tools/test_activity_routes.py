@@ -1407,6 +1407,14 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.keyed)
                 session.acts.use(session.acts.key)
                 self.assertTrue(session.acts.keyed)
+            elif "breaks" in step and session.dungeon in (210101, 300205, 300206, 300501, 300601, 300602):
+                self.assertTrue(session.acts.things)
+                session.later.reset_mock()
+                for target in list(session.acts.things):
+                    self.assertTrue(session.acts.hit(target, lambda kind: 1e9))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
             elif "breaks" in step:
                 self.assertFalse(session.acts.keyed)
                 self.assertFalse(session.acts.cannon)
@@ -1420,6 +1428,31 @@ class Routes(unittest.TestCase):
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
             elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, "Ride the elevator to the top."):
+                session.held()
+            elif "cannon" in step:
+                gun = session.acts.gun
+                session.acts.use(gun.eid)
+                self.assertTrue(gun.own)
+                session.later.reset_mock()
+                with patch("guns.time.monotonic", return_value=100.0) as now:
+                    for _ in range(gun.hits):
+                        session.cs_OnHitGP2SpaceShip(gun.eid)
+                        now.return_value += 2
+                self.assertEqual(gun.hits, 0)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "zone" in step:
+                zone = session.acts.zone
+                session.position = zone.spot
+                with patch("courses.time.monotonic", return_value=10.0) as now:
+                    session.acts.hold()
+                    now.return_value += zone.seconds + 1
+                    session.acts.hold()
+                self.assertIsNone(session.acts.zone)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "hold" in step and session.dungeon in (210201, 300205, 300206):
+                self.assertIn((step["hold"], index, session.held), [c.args for c in session.later.call_args_list])
                 session.held()
             elif "song" in step:
                 self.choir(session)
@@ -1521,12 +1554,16 @@ class Routes(unittest.TestCase):
                         enemy = session.enemies.find(monster)
                         spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
                         session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
-                    elif session.acts.wards and monster == session.fight[0]:
-                        session.damage(monster, {}, 1e9)
-                        self.assertTrue(session.acts.guards)
-                        for guard in list(session.acts.guards):
+                    elif monster == session.fight[0] and (session.acts.wards or session.acts.guards):
+                        for guard in list(session.acts.guards):  # a wave may already protect him at full health
                             session.damage(guard, {}, 1e9)
                         self.assertFalse(session.acts.guards)
+                        for _ in range(len(session.acts.wards)):
+                            session.damage(monster, {}, 1e9)
+                            self.assertTrue(session.acts.guards)
+                            for guard in list(session.acts.guards):
+                                session.damage(guard, {}, 1e9)
+                            self.assertFalse(session.acts.guards)
                         session.damage(monster, {}, 1e9)
                     elif "swords" in step and duel.holds(monster):
                         self.clashes(session, duel, monster)
@@ -1536,7 +1573,8 @@ class Routes(unittest.TestCase):
                         duel.strike(monster, {}, 2101, session)
                     else:
                         session.damage(monster, {}, 1e9)
-                self.assertEqual(session.later.call_args.args[-1], session.held)
+                # A skiff can schedule drops after the phase transition.
+                self.assertEqual(sum(call.args[1:] == (index, session.held) for call in session.later.call_args_list), 1)
                 session.held()
                 if "oversoul" in step:
                     self.assertIsNone(soul.eid)

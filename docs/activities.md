@@ -159,9 +159,13 @@ each objective, deals lethal damage to the enemies and checks that the server ad
 with films or other scripted actions still skip to settlement. This does not test pathfinding,
 client UI, damage balance or whether a player can finish every fight.
 
-Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player,
-starts each route, advances tower rooms and checks the return to Haven for active matches. Most fights stop at entry.
-It does not verify unlock requirements or rewards.
+Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player
+and checks the return to Haven for active matches. For mission-based strikes, operations, raids and Legendary
+Campaign it advances the objectives, including destructibles, timed holds, capture zones and the train cannon.
+For The Pit it follows the area triggers, carries both orbs and fights through the floor collapse and guard rings.
+Both paths check for one victory notification. The test uses instant movement, simulated time and lethal damage.
+It also advances tower rooms. Separate game modes such as Prey and Leviathan still stop at entry in this test.
+It does not verify pathfinding, client controls, unlock requirements or rewards.
 
 In the client check, Rift 4500101 failed on the match loading screen with a missing
 entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead
