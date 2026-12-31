@@ -80,6 +80,7 @@ import keys
 import legacy
 import leviathan
 import mail
+import medley
 import missions
 import nine
 import osiris
@@ -799,7 +800,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
-        self.characters.lend(self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
+        self.characters.lend(medley.hero(ex_data["dungeon"]) or self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, space_id or base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
@@ -1082,7 +1083,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
         """CHARACTERS -> SELECT."""
-        if self.dungeon and self.quests.lead(self.dungeon) == self.characters.role:
+        if self.dungeon and (medley.hero(self.dungeon) or self.quests.lead(self.dungeon)) == self.characters.role:
             self.log(f"mission {self.dungeon}: he has to be {self.characters.role}")  # the client asks when he is dead
             return
         self.avatar.pop("lent", None)
