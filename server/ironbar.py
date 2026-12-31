@@ -285,7 +285,7 @@ class Match:
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
         self.rules = medley.rules(self)
-        self.down = {}  # who is down, as the icons show it
+        self.down, self.ups = {}, {}  # who is down, as the icons show it, and how often he has got up again
         self.seats = {}  # whose place is kept if he loses the connection: {role id: (his session, his team)}
         self.rounds = elimination.plays(self.place)  # who falls stays down until somebody helps him, or the round is over
         if self.rounds:
@@ -465,8 +465,11 @@ class Match:
                 self.down[one] = dead
                 path = ["avatarInfo", one.avatar_id.decode()]
                 self.session.set_attr(self.data, [*path, "isDead"], dead)
-                if dead:
-                    self.session.set_attr(self.data, [*path, "deadNum"], self.count[one]["dead"])  # the client plays it with this one
+                if dead:  # the client plays it with these two: the skull comes, and goes again. Without the second one it stays
+                    self.session.set_attr(self.data, [*path, "deadNum"], self.count[one]["dead"])
+                else:
+                    self.ups[one] = self.ups.get(one, 0) + 1
+                    self.session.set_attr(self.data, [*path, "reviveCount"], self.ups[one])
 
     def scored(self, before):
         if before != self.game.points:
