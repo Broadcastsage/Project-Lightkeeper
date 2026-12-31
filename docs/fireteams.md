@@ -37,7 +37,8 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
 | Once more: somebody says no, or nothing | all stay. Strangers come along with the host |
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
-| Codes, the fireteam finder, "no invitations" in the settings | not there yet |
+| Codes, the fireteam finder | not there yet |
+| The settings for invitations and for requests to join | "Accept Fireteam Invites" and "Accept Fireteam Requests": All (0), Friends Only (1), Off (2), as the client names them (`UserSettingData` 156, 157). What a leader has chosen counts for his fireteam; ours |
 | Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. Not yet: activities with a course of their own (`strikes.GAMES`, raids among them), Operation Cordon and the Legendary Campaign. There he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
 
