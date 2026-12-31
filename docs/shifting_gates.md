@@ -201,6 +201,10 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
 - A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
   seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- After a player starts a point quest, bots within 45 metres can approach, hold or contest it.
+  Helpers stay within 45 metres of their player when choosing a point. Players get credit first
+  when standing with their bots. A bot that finishes a golden point quest refills its shield.
+  The distance and decision to help are local rules.
 - Up to two rival bots within 90 metres can head to a working detector in a sector with a player.
   They wait within 15 metres for actual drops. The ordinary four-second pickup delay still applies.
   Deposits and nearby Data take priority. The distances and crowd limit are local choices.
@@ -212,7 +216,7 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - A match goes on, with its bots, when its first player leaves.
 - Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
-All of how they play is ours: the live bots were on the server. They do not go to the quests and Prime Anomalies, and
+All of how they play is ours: the live bots were on the server. They do not start quests or go to the Prime Anomalies, and
 the server knows no walls, so they can run through one.
 
 ## Where it comes from
@@ -298,7 +302,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests and fights with the Prime Anomalies.
+- Bots do not initiate quests, open quest chests, shoot quest spheres or fight the Prime Anomalies.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
