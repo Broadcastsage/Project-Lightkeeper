@@ -65,11 +65,14 @@ In Snowball practice, open one gift at either base to increase direct hit damage
 rest of the course. Each new tier replaces the previous offer after three more waves,
 up to tier five after twelve waves. Missing an offer does not block later ones.
 The level supplies 44 red and blue team box sites across the five tiers. The bonus
-uses the red damage and speed ratios in SnowBallBoxData, replacing the previous bonus.
+uses the red damage and speed ratios and the green health ratio in SnowBallBoxData,
+replacing the previous bonus.
 Damage rises by 25% per tier up to 125%. Speed rises by 10% per tier and shares the
 40% movement cap with equipment bonuses. Older preparations use the same ratios.
-The wave schedule and one shared claim per tier are practice rules.
-The six temporary boxes, health and drop effects, team scoring, tournament
+Maximum health rises by 5% per tier up to 25%. Taking a gift adds the increase
+to current health without healing earlier damage. Leaving restores the original cap.
+The wave schedule, one shared claim per tier and combining both colors are practice rules.
+The six temporary boxes, golden drop effects, team scoring, tournament
 rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 Iron Games (1120101) and the qualifier (1120201) share the Legacy square
