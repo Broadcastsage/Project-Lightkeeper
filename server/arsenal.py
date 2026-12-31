@@ -46,7 +46,10 @@ class Arsenal(medley.Rules):
             delay = props["chargeSpeed"]
             self.stations.append(Station(key, FORMS[weapon["Property"]["charid"]], missions.place(weapon), delay, now + delay))
         for one in self.match.everybody():
-            self.joined(one)
+            if one in self.match.squad.here:  # they keep to the cannon and leave the stations to the players. Ours
+                one.wield(self.cannon)
+            else:
+                self.joined(one)
 
     def joined(self, one):
         """The cannon, also for somebody who comes later."""
@@ -61,6 +64,7 @@ class Arsenal(medley.Rules):
         one.set_attr(one.avatar_id, ["Equip_weaponUid", "energy"], "")
         one.arm()
         one.draw(one.slot)
+        one.abilities.hold(self.cannon)  # else the fire button has the skill of the weapon before, and does nothing
 
     def tick(self, now):
         host = self.match.session
@@ -131,3 +135,4 @@ class Arsenal(medley.Rules):
         one.set_attr(one.avatar_id, ["Backpack_weaponData", uid], None)
         if one.slot in one.ammo:
             one.draw(one.slot)
+            one.abilities.hold(one.ammo[one.slot][1])
