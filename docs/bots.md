@@ -74,7 +74,7 @@ session it is, his perks, feats, bounties and ammunition. What both need when an
 (`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
 
 **The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
-LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon), except Control and Clash (below).
+LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon), except in PvP (below).
 
 Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
 bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
@@ -87,10 +87,12 @@ somebody who has acknowledged everything at once.
 Seen in the game (strike 1300201, one player, two bots, 12 seconds of fight): the enemies had a bot as their target in 61 of 86 looks, and hit them ten times. A script then let one
 fall: Ghost, "Help!", the player's client helped him up. The other one, too far away, got up by himself after 20 seconds.
 
-## Control and Clash
+## In PvP
+
+Control, Clash, Rumble, Tag-Team Rumble and The Clone Warriors.
 
 `server/pvpbots.py`. `ironbar.Match` makes a `Squad` in the session of the host when the search has left places empty (`crew.bots.wanted`). Real players come
-first; the bots are dealt to both teams until each has six. Offline there are only bots.
+first; the bots are dealt to the teams until each is full (six against six, or six who are each on their own). Offline there are only bots.
 
 - **What he does**: to the nearest zone that is not his team's (a zone where mates are going already counts as 20 m farther away), or to an opponent when
   there is none. He shoots at whom he meets. A quarter of his shots hit, with the damage a player's weapon has there (`pvp.costs`). He has the health of
@@ -103,12 +105,21 @@ first; the bots are dealt to both teams until each has six. Offline there are on
 - **Kills**: `Dungeon.SyncKillInfo` needs `position` in the message itself, not in `killedInfo`. Without it the client reports `KeyError 'position'`
   (`PVPMainUIBase._ShowTeammateDeadUI`) whenever a mate dies, real or not.
 
-In the game (one client, 400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
+- **Rumble**: everybody is on his own, so nobody helps in a fight. There 45 % of his shots hit (`ALONE`), else a match had about ten kills. With it, matches
+  in the test had 14 to 22.
+- **The Clone Warriors**: he is the character of the day, as everybody, and his Momentum gives him an overshield.
+- **Tag-Team Rumble**: he is somebody else after each death (`Fighter.become`: the client only needs `Role_roleID`, `Reliquary_nowReliquaryID`, `charid`
+  and `bodyType`), goes for Sparks of Light, and can be the one who is wanted, with overshield and pace.
+- **The host loses the connection**: the match and the bots go on for the others (`Crew.abandon`). Tested without the game. If he leaves by the door, the match
+  is over for all, as in a strike; that is to change.
+
+In the game, one client each: Clash (400102), Rumble (400104), The Clone Warriors (400220) and Tag-Team Rumble (400221), 75 seconds of play. All bots there, with the
+right characters, kills and score; no server error, no error report. Before that Control (400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
 result with the MVP. No server error and, with `position` in the right place, no error report.
 
 | | Live | Here | Why |
 |---|---|---|---|
-| How they play | unknown, it was on the server | nearest zone, a quarter of the shots hit | ours |
+| How they play | unknown, it was on the server | nearest zone, a quarter of the shots hit, 45 % where all are alone | ours |
 | Way | a map of the ground | known places, and where players have walked | the map is not in the packages; they can go through walls |
 | Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
 | Back after | unknown for bots | 5 s | ours |
@@ -117,7 +128,7 @@ result with the MVP. No server error and, with `position` in the right place, no
 
 ## Still to come
 
-**PvP**: Rumble, Tag-Team Rumble, The Clone Warriors, Arsenal Unleashed and Shifting Gates are without bots so far. They do not throw grenades, use
+**PvP**: Arsenal Unleashed is without bots so far. They do not throw grenades, use
 abilities or take weapons from a station.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the

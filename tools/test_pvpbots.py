@@ -11,12 +11,15 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_ironbar  # noqa: E402
 import bots  # noqa: E402
+import characters  # noqa: E402
+import gate  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
+import medley  # noqa: E402
 import missions  # noqa: E402
 import pvpbots  # noqa: E402
 
-CONTROL, CLASH, RUMBLE, CLONES = 1100101, 1100201, 1100401, 1100601
+CONTROL, CLASH, RUMBLE, CLONES, TAG = 1100101, 1100201, 1100401, 1100601, 1100602
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -25,7 +28,7 @@ class Match(test_ironbar.IronBar):
     def setUp(self):
         super().setUp()
         random.seed(5)
-        for module in bots, pvpbots:
+        for module in bots, medley, pvpbots:
             change = patch.object(module, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now))
             change.start()
             self.addCleanup(change.stop)
@@ -47,6 +50,8 @@ class Match(test_ironbar.IronBar):
 
     def start(self, gameplay=CONTROL, place=400201):
         self.other(gameplay, place)
+        if medley.kind(place) in medley.KINDS:
+            self.go(medley.film(place))
         self.squad = self.match.squad
 
     def test_both_teams_are_full(self):
@@ -60,7 +65,7 @@ class Match(test_ironbar.IronBar):
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
     def test_which_activities_have_them(self):
-        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, RUMBLE, CLONES)], [12, 12, 0, 0])
+        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, RUMBLE, CLONES, TAG)], [12, 12, 6, 12, 6])
         party = matches.Party(self.a.strikes, [CONTROL])
         party.members.append(None)
         party.strike = CONTROL
@@ -87,8 +92,9 @@ class Match(test_ironbar.IronBar):
 
     def test_a_whole_match(self):
         """They fight each other, fall, come back, and somebody wins."""
-        for gameplay, place in (CONTROL, 400201), (CLASH, 400102):
+        for gameplay, place in (CONTROL, 400201), (CLASH, 400102), (RUMBLE, 400104), (CLONES, 400120), (TAG, 400221):
             with self.subTest(gameplay):
+                self.a.crew.bots.wanted = ironbar.bots(gameplay) - 1
                 self.start(gameplay, place)
                 self.a.others.pvp.over = True  # nobody hurts the player: he only stands there
                 self.go(400)
@@ -97,10 +103,75 @@ class Match(test_ironbar.IronBar):
                 self.assertGreater(kills, 10)
                 self.assertEqual(kills, deaths)
                 result = next(call[1] for call in reversed(self.a.calls) if call[0] == "Dungeon.Succeed")
-                self.assertEqual(sum(info["isRobot"] for info in result["avatarInfo"].values()), 11)
+                self.assertEqual(sum(info["isRobot"] for info in result["avatarInfo"].values()), ironbar.bots(gameplay) - 1)
                 self.bar.leave()
                 self.a.crew.bots.leave()
-                self.a.crew.bots.wanted, self.a.strikes.over = 11, False
+                self.a.strikes.over = False
+
+    def test_the_host_loses_the_connection(self):
+        """The match and its bots go on for the others (Crew.abandon)."""
+        b = self.player("2")
+        b.crew.host, self.a.crew.guests, self.a.crew.bots.wanted = self.a, [b], 10
+        b.settled, b.landed, b.others.place = True, True, lambda bot, speed: None
+        self.players = [self.a, b]
+        self.start()
+        self.assertEqual([len(team) for team in self.match.team.values()], [6, 6])
+        b.others.pvp.over = True
+        self.go(20)
+        with patch.object(gate, "set_aside", lambda *args: None):
+            self.a.crew.abandon()
+        kills = sum(count["kill"] for count in self.match.count.values())
+        for _ in range(1200):
+            self.now += 0.1
+            b.last_seen = self.now
+            self.a.crew.carry_on()
+            self.bar.tick(self.now)
+            self.a.crew.bots.tick(self.now)
+        self.assertNotIn(self.a, self.match.here())
+        self.assertIn(b, self.match.here())
+        self.assertEqual(len(self.match.here()), 11)
+        self.assertGreater(sum(count["kill"] for count in self.match.count.values()), kills + 5)
+        self.assertEqual({*b.others.there(self.now)} & {bot.avatar_id for bot in self.squad.here}, {bot.avatar_id for bot in self.squad.here})
+
+    def test_the_clones(self):
+        self.start(CLONES, 400120)
+        hero = medley.hero(400120)
+        self.assertEqual({bot.others.public["Role_roleID"] for bot in self.squad.here}, {hero})
+        self.assertEqual({bot.others.public["charid"] for bot in self.squad.here}, {characters.everybody()[hero]["charid"]})
+        bot = self.squad.here[0]
+        self.match.rules.add(bot, 1.0)
+        life = dict(bot.combat.life)
+        self.now += 5
+        bot.others.pvp.hurt(next(one for one in self.squad.here if one.others.pvp.camp != bot.others.pvp.camp), 5.0, "aw16t01", False)
+        self.assertEqual(bot.combat.life, life)  # his overshield has caught it
+
+    def test_somebody_else_after_each_death(self):
+        self.a.crew.bots.wanted = 5
+        self.start(TAG, 400221)
+        self.assertEqual([len(team) for team in self.match.team.values()], [1] * 6)
+        bot, by = self.squad.here[:2]
+        self.a.others.shown = {one.avatar_id: one for one in self.squad.here}
+        before = bot.characters.role
+        self.now += 5
+        with patch.object(pvpbots.Squad, "fight", lambda *args: None):
+            bot.others.pvp.hurt(by, 5000.0, "aw16t01", False)
+            self.go(medley.CHANGES + 0.5)
+        self.assertTrue(bot.combat.dead)
+        self.assertNotEqual(bot.characters.role, before)
+        self.assertEqual(self.a.props[bot.avatar_id]["Role_roleID"], bot.characters.role)
+
+    def test_who_is_wanted(self):
+        self.a.crew.bots.wanted = 5
+        self.start(TAG, 400221)
+        bot = self.squad.here[0]
+        self.match.game.points[bot.others.pvp.camp] = 3
+        self.match.rules.half = self.now
+        self.match.rules.hunt()
+        self.assertIs(self.match.rules.wanted, bot)
+        self.assertGreater(bot.traits.pace, 1)
+        self.assertGreater(bot.overshield.now, 0)
+        self.match.rules.clear(bot)
+        self.assertEqual((bot.traits.pace, bot.overshield.now), (1, 0))
 
     def test_a_bot_and_the_player(self):
         self.start()
