@@ -258,6 +258,7 @@ class Prey:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
+        self.at = None  # where this round is: position, yaw
         self.supply, self.supplied = None, set()  # one magazine for each player per attempt
         self.hardest = None  # hardprey.Hard, in the hardest form
         self.by = self.session  # who has hit or killed an enemy just now
@@ -341,6 +342,16 @@ class Prey:
         for one in self.session.crew.members():
             one.set_props(one.avatar_id, {"Mutator_playSkillScoreID": self.special})
         self.plan, self.until = (self.hardest or self).game(), time.monotonic() + 3.0
+
+    def open(self):
+        """Whether somebody can still come into it (Strikes.open)."""
+        return self.data is not None and self.plan is not None
+
+    def welcome(self, one):
+        """Somebody has come after the beginning. The points and the mutators he has from the data entity, which all have; the goal stays as it was."""
+        one.set_props(one.avatar_id, {"Mutator_playSkillScoreID": self.special})
+        if self.at:
+            one.back = self.at
 
     def tick(self, now):
         if self.plan and now >= self.until:
@@ -480,6 +491,7 @@ class Prey:
         self.tell(roundEndTime=time.time())  # the client says which round comes, and opens the page with the points
         while self.session.combat.dead:
             yield 0.5
+        self.at = spot
         for one in self.session.crew.members():
             one.back = spot
         self.together(*spot)
