@@ -89,6 +89,34 @@ class Goals(unittest.TestCase):
         self.book.check()
         self.assertEqual(self.book.state()["ready"], [120161])
 
+    def test_journey(self):
+        s, book = self.s, self.book
+        with patch.object(handbook, "journeys", return_value=[frozenset(("20411", "20412", "20413")), frozenset(("20801", "20802"))]):
+            s.avatar["questsDone"] = {"20413": 1, "20411": 1, "20801": 1}
+            book.told = {120147: 0}
+            book.check()
+            self.assertEqual(book.state()["ready"], [])
+            s.quests.active()["20412"] = {}
+            s.quests.look, s.quests.track = Mock(), Mock()
+            s.quests.complete(20412)
+            self.assertEqual(book.state()["ready"], [120147])
+            self.assertEqual(book.count(120147), 1)
+
+    def test_prepared_journeys(self):
+        stories = handbook.journeys()
+        if not stories:
+            self.skipTest("Prepare character Journeys")
+        self.s.avatar["questsDone"] = {}
+        self.assertEqual(handbook.journeys_done(self.s, {}), 0)
+        for story in stories:
+            self.assertTrue(story)
+            self.s.avatar["questsDone"] = {task: 1 for task in story}
+            self.assertEqual(self.book.count(120147), 1)
+            self.s.avatar["questsDone"].pop(next(iter(story)))
+            self.assertEqual(self.book.count(120147), 0)
+        self.s.avatar["questsDone"] = {task: 1 for story in stories for task in story}
+        self.assertEqual(handbook.journeys_done(self.s, {}), len(stories))
+
     def test_existing_rewards(self):
         self.book.state().update(ready=[120087], claimed=[120084])
         props = self.book.props()
