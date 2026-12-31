@@ -147,7 +147,10 @@ class Archive:
     def add(self, group, number):
         """New cards of a tower. The first one unlocks it. With all stars they become fragments; gives how many."""
         state, key = self.state(), str(group)
-        if state["stars"].setdefault(key, 1) >= STARS:
+        if key not in state["stars"]:
+            state["stars"][key] = 1
+            self.session.triumphs.check()
+        if state["stars"][key] >= STARS:
             more = number * costs(group)[2]
             self.collect(more)
             return more
@@ -168,6 +171,8 @@ class Archive:
             else:
                 state["more"] += 1
         self.tell("level", "exp", "totalExp", "levelReward", "levelRepeatReward")
+        if state["xp"] - xp < EACH <= state["xp"]:
+            self.session.triumphs.check()
 
     def round(self, gameplay, number, groups=()):
         """A round of a stage is over: what counts it (TargetListenData)."""
@@ -185,6 +190,7 @@ class Archive:
             scores = state.setdefault("proficiency", {})
             scores[key] = min(cap, scores.get(key, 0) + PROFICIENCY)
             changed = True
+        self.session.triumphs.happened("TDFinishBattlePhase", gameplayID=gameplay, round=number)
         if changed:
             self.tell("weeklyTask", "towerProficiency")
         else:

@@ -108,7 +108,23 @@ def cards(session, condition):
     return len(session.duels.owned().keys() - {*duels.starting()})
 
 
-READ = {"RoleDiaryUnlock": handbook.COUNTED["RoleDiaryUnlock"],
+def tower_collection(session, condition):
+    if "towerDefenseAllTowerUnlock" not in condition.get("customEnum", {}):
+        return 0
+    import archive
+    groups = archive.published()
+    owned = session.avatar.get("towers", {}).get("stars", {})
+    return int(bool(groups) and all(str(group) in owned for group in groups))
+
+
+def tower_level(session, condition):
+    import archive
+    return int(session.avatar.get("towers", {}).get("xp", 0) >= archive.EACH)
+
+
+READ = {"TowerDefLevelUp": tower_level,
+        "CustomEnumTrigger": tower_collection,
+        "RoleDiaryUnlock": handbook.COUNTED["RoleDiaryUnlock"],
         "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),
         "BPLevelUp": lambda session, c: session.battlepass.reached(),
