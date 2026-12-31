@@ -71,6 +71,25 @@ class Hard(unittest.TestCase):
         self.prey.play, self.prey.choose = play, Mock(side_effect=lambda: iter(()))
         list(self.hard.game())
 
+    def test_wave_fusion(self):
+        self.prey.running, self.prey.chosen = True, [3203]
+        self.session.monsters[BIG] = 70
+        self.prey.waves = [(["Elite", "Head", "Normal", "Elite", "Head"], (0, 0, 0), 0)]
+        self.prey.come = Mock(side_effect=lambda prefab, *args: [next(enemy for enemy in self.foes.values() if enemy.prefab_id == prefab)])
+        with patch.object(prey, "CROWD", 6):
+            self.prey.reinforce()
+        self.assertEqual(self.prey.come.call_count, 3)
+        self.assertEqual(self.session.full, {BIG: 150, OVERLORD: 180, SMALL: 100})
+        self.assertEqual(self.session.monsters[BIG], 120)
+        self.assertEqual(self.prey.harder(self.foes[BIG]), 1.05)
+        self.assertEqual(self.prey.harder(self.foes[SMALL]), 1)
+        self.assertFalse(self.hard.fuse("Elite"))
+        self.hard.waiting["Elite"] = BIG
+        self.session.monsters[BIG] = 0
+        self.assertFalse(self.hard.fuse("Elite"))
+        self.hard.calm()
+        self.assertFalse(self.hard.fused)
+
     def test_points_add_up(self):
         self.course([1000, 2000, 7000, 10000])
         self.assertEqual((self.hard.passed, self.hard.total), (4, 20000))
@@ -339,6 +358,143 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.session.full[SMALL], 160)
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
 
+    def test_knockback(self):
+        self.prey.running, self.prey.chosen = True, [3295]
+        foes = self.session.enemies
+        source, target = self.foes[OVERLORD], self.foes[SMALL]
+        source.pos = self.session.places[OVERLORD] = [1, 0, 0]
+        target.led = target.walker = target.hosted = False
+        foes.ground.heights = {(5, 0): 0.25}
+        foes.ground.knows.side_effect = lambda start, end: end[0] <= 5
+        self.hard.struck(BIG, self.foes[BIG], 10)
+        self.hard.struck(OVERLORD, source, 0)
+        foes.put.assert_not_called()
+        self.hard.struck(OVERLORD, source, 10)
+        self.hard.struck(OVERLORD, source, 10)
+        foes.put.assert_called_once_with(target, [5, 0.25, 0])
+        self.now += 8
+        self.hard.struck(OVERLORD, source, 10)
+        self.assertEqual(foes.put.call_count, 2)
+        self.hard.calm()
+        self.assertFalse(self.hard.quakes)
+        self.prey.chosen = [3264]
+        with patch.object(hardprey.random, "random", side_effect=[0.9, 0.1]):
+            self.hard.struck(BIG, self.foes[BIG], 10)
+            self.assertEqual(foes.put.call_count, 2)
+            self.hard.struck(BIG, self.foes[BIG], 10)
+            self.assertEqual(foes.put.call_count, 3)
+
+    def test_gravity(self):
+        s = self.session
+        s.position, s.yaw, s.arrived = (0, 0, 0), 1.0, True
+        self.prey.running, self.prey.chosen = True, [3222]
+        self.hard.begin(self.now)
+        self.hard.tick(self.now + 14)
+        s.create_in_space.assert_not_called()
+        for start, distance, known in [(15, 7, True), (30, 3, False), (45, 4, True)]:
+            s.position = (0, 0, 0)
+            self.hard.tick(self.now + start)
+            s.teleport.assert_not_called()
+            s.position = (distance, 0, 0)
+            s.enemies.ground.knows.return_value = known
+            self.hard.tick(self.now + start + 1.5)
+        s.teleport.assert_called_once_with((0, 0, 0), 1.0)
+        self.hard.tick(self.now + 60)
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 4)
+        self.assertIsNone(self.hard.gravity)
+
+    def test_missile_hits(self):
+        s, game = self.session, self.prey
+        s.position, s.combat.full = (0, 0, 10), {"hp": 1000}
+        s.create_in_space.side_effect = [b"first", b"last"]
+        game.running, game.chosen = True, [3202]
+        self.hard.begin(self.now)
+        game.struck(BIG, 10, "gun")
+        s.position = (0, 0, 11)
+        game.struck(BIG, 0, "gun")
+        game.struck(SMALL, 10, "gun")
+        s.create_in_space.assert_not_called()
+        game.struck(BIG, 10, "gun")
+        self.hard.tick(self.now + 1.4)
+        s.combat.wound.assert_not_called()
+        self.hard.tick(self.now + 1.5)
+        s.combat.wound.assert_called_once_with(None, 50.0, None)
+        s.monsters[BIG] = 0
+        self.hard.died(self.foes[BIG])
+        game.struck(BIG, 10, "gun")
+        self.assertEqual(self.hard.missiles.salvos[b"last"][2], 3)
+        s.position = (5, 0, 11)
+        for delay in (1.6, 2.1, 2.6):
+            self.hard.tick(self.now + delay)
+        s.combat.wound.assert_called_once()
+        self.assertFalse(self.hard.missiles.salvos)
+
+    def test_death_volley(self):
+        s, game = self.session, self.prey
+        s.position, s.combat.full = (20, 0, 0), {"hp": 1000}
+        s.create_in_space.side_effect = [b"a", b"b"]
+        game.running, game.chosen = True, [3301]
+        self.hard.begin(self.now)
+        game.struck(BIG, 10, "gun")
+        self.hard.died(self.foes[OVERLORD])
+        s.create_in_space.assert_not_called()
+        self.hard.died(self.foes[SMALL])
+        self.hard.tick(self.now + 1.5)
+        self.hard.tick(self.now + 2)
+        self.assertEqual(s.combat.wound.call_count, 2)
+        s.combat.wound.assert_called_with(None, 100.0, None)
+        self.hard.died(self.foes[BIG])
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 2)
+        self.assertIsNone(self.hard.missiles)
+
+    def test_contaminated_ground(self):
+        s = self.session
+        s.position, s.combat.full = (0, 0, 4.5), {"hp": 1000}
+        s.create_in_space.side_effect = [b"a", b"b", b"c", b"d", b"e"]
+        self.prey.running, self.prey.chosen = True, [3266]
+        self.hard.begin(self.now)
+        field = self.hard.contamination
+        with patch.object(hardprey.random, "random", side_effect=[0.9, 0.1, 0.1]):
+            self.hard.died(self.foes[SMALL])
+            self.assertFalse(field.patches)
+            self.hard.died(self.foes[BIG])
+            self.assertEqual(len(field.patches), 2)
+            self.hard.tick(self.now)
+            self.hard.tick(self.now + 0.8)
+            s.combat.wound.assert_called_once_with(None, 100.0, None)
+            s.position = (10, 0, 5)
+            self.hard.tick(self.now + 2)
+            s.combat.wound.assert_called_once()
+            self.hard.tick(self.now + 5)
+            self.assertFalse(field.patches)
+            self.hard.died(self.foes[OVERLORD])
+            self.assertEqual(len(field.patches), 3)
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 5)
+
+    def test_medic(self):
+        game, s = self.prey, self.session
+        game.running, game.chosen = True, [3208]
+        game.medic = BIG
+        s.monsters[SMALL], s.monsters[BIG] = 10, 1
+        s.monsters[OVERLORD] = 5
+        game.treat()
+        self.assertEqual(s.monsters, {BIG: 1, SMALL: 40, OVERLORD: 5})
+        self.assertEqual(game.soon[-1][0], self.now + 1)
+        s.places[OVERLORD][0] = 12
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 20)
+        game.chosen = [1110]
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        s.monsters[BIG] = 0
+        game.soon.clear()
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        self.assertFalse(game.soon)
+
     def test_heals_below_half(self):
         self.prey.running, self.prey.chosen = True, [3226]
         self.session.monsters[BIG] = 40.0
@@ -347,6 +503,48 @@ class Hard(unittest.TestCase):
         self.session.monsters[BIG] = 40.0
         self.after(6)
         self.assertAlmostEqual(self.session.monsters[BIG], 40)
+
+    def test_apple_shot(self):
+        self.prey.running, self.prey.chosen = True, [3270]
+        self.now += 7.9
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(OVERLORD), 10)
+        self.now += 0.1
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(BIG), 10)
+        self.assertEqual(self.hit(OVERLORD), 5)
+        self.assertEqual(self.hit(OVERLORD, True, 123), 5)
+        self.assertEqual(self.hit(OVERLORD, True), 30)
+        self.assertEqual(self.hit(OVERLORD, True), 10)
+        self.now += 8
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(OVERLORD), 5)
+        self.hard.died(self.foes[OVERLORD])
+        self.assertFalse(self.hard.fruit)
+
+    def test_duelist(self):
+        one, other = self.session, Mock()
+        one.crew.standing = lambda: [one, other]
+        self.prey.running, self.prey.chosen = True, [3293]
+        skills = one.abilities
+        skills.known = {"Slot_slotData": {k: {"skillID": k, "rateData": {"base": {"rate": 10}}, "maxEnergy": 100} for k in (1, 2, 3)}}
+        skills.charged = {1: (0, self.now - 1), 2: (0, self.now + 0.5), 3: (0, self.now)}
+        skills.place.side_effect = {1: "activeSkill_1", 2: "activeSkill_2", 3: "superAbility"}.get
+        skills.energy.side_effect = {1: 99, 2: 5}.get
+        self.hit(BIG)
+        self.assertFalse(self.hard.duels)
+        self.assertEqual(self.hit(OVERLORD), 10)
+        self.foes[BIG].prefab_id = "Head"
+        self.hit(BIG)
+        self.prey.by = other
+        self.assertEqual(self.hit(OVERLORD), 8.5)
+        self.hard.tick(self.now + 1)
+        self.assertEqual([call.args[1] for call in skills.charge.call_args_list], [100, 6.5])
+        other.abilities.charge.assert_not_called()
+        one.monsters[BIG] = one.monsters[OVERLORD] = 0
+        self.hard.tick(self.now + 2)
+        self.assertFalse(self.hard.duelists)
+        self.assertEqual(skills.charge.call_count, 2)
 
     def test_with_a_second_player(self):
         other = Mock(avatar={"hardest": {"3001101": 99999}})

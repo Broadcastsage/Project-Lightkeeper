@@ -1,5 +1,7 @@
 # The wardrobe and the emotes
 
+Emotes from the player's own files: [`custom_emotes.md`](custom_emotes.md).
+
 The pages of a character for his looks. `server/wardrobe.py`, tested by `tools/test_wardrobe.py`. Tried in the game on 2026-12-29: clothes,
 helmet, Ghost, relic, teleport effect, saved outfits, emotes and the greeting.
 

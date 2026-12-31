@@ -30,7 +30,64 @@ PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
 LINE = 6.0  # seconds for a line that only the player of the host would have heard. Ours
+FLOWS = "WorkFlow_workflowData"  # what something does at a moment: nothing for somebody who comes later, as in camps.py
 FILM = 240.0  # seconds until a film is over that nobody says anything about, as in steps.py
+
+
+class Journal:
+    """How a mission is now, for somebody who comes when it has begun: what everybody has been told about what is there, without what is not true
+    any more. The calls to a thing (entity_method) are not in it: they are for a moment."""
+    def __init__(self):
+        self.made, self.said, self.spots = {}, {}, {}  # by guid: how it came, [(path, whether it is a step, PropItem)] since then, where it is
+        self.nodes, self.calls = {}, {}  # the objective on the screen: {node: [(path, value, oper)]}, {node: arguments of StartEtsTaskNode}
+        self.music = None
+
+    def props(self, guid, body):
+        said = self.said.setdefault(guid, [])
+        for item in gate.pb_parse(body).get(3, []):
+            parts = gate.pb_parse(item)
+            path = *parts.get(6, []), parts.get(2, [b""])[0]
+            if FLOWS.encode() in path[0]:
+                continue
+            step = parts.get(1, [0])[0] not in range(gate.PROP_INT, gate.PROP_AMAP + 1)
+            if not step:  # a new value: the one before does not matter, unless a step (one more, one less) has come after it
+                since = max((n for n, (other, stepped, _) in enumerate(said) if stepped and other[0] == path[0]), default=-1)
+                said[since + 1:] = [one for one in said[since + 1:] if one[0] != path]
+            said.append((path, step, item))
+
+    def gone(self, guid):
+        for what in self.made, self.said, self.spots:
+            what.pop(guid, None)
+
+    def called(self, name, args):
+        if name == "Task.StartEtsTaskNode":
+            self.calls[args[0]] = args
+        elif name == "Task.EndEtsTaskNode":
+            self.calls.pop(args[0], None)
+        elif name == "Audio.PlayAudioByBank":
+            self.music = args
+
+    def node(self, path, value, oper):
+        if len(path) == 2 and value is None:
+            self.nodes.pop(path[1], None)
+        elif len(path) == 2:
+            self.nodes[path[1]] = [(path, value, oper)]
+        elif len(path) > 2 and path[1] in self.nodes:
+            self.nodes[path[1]] = [one for one in self.nodes[path[1]] if one[0] != path or oper or one[2]] + [(path, value, oper)]
+
+    def tell(self, guest):
+        """All of it, as what this guest has missed (Crew.later)."""
+        for guid, body in self.made.items():
+            guest.crew.later(guest.send, "area_create_entity", body)
+            if said := self.said.get(guid):
+                guest.crew.later(guest.send, "update_aoi_props", gate.pb_field(1, guid) + b"".join(gate.pb_field(3, item) for _, _, item in said))
+            if guid in self.spots:
+                guest.crew.later(guest.send, "update_aoi_info", gate.pb_field(1, self.spots[guid]))
+        for name, args in [*([("Audio.PlayAudioByBank", self.music)] if self.music else []), *(("Task.StartEtsTaskNode", args) for args in self.calls.values())]:
+            guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
+        for changes in self.nodes.values():
+            for path, value, oper in changes:
+                guest.crew.later(guest.set_attr, guest.avatar_id, path, value, oper)
 
 
 def beside(position, yaw, number):
@@ -49,6 +106,7 @@ class Crew:
         self.session = session
         self.host, self.guests = None, []  # the session of the host, if this is a guest; the sessions of the guests, if it is the host
         self.things = {}  # of the host: {guid: entity id} of what all have
+        self.journal = Journal()  # of the host: for somebody who comes later
         self.waiting = []  # of a guest who is still on his way: what he has missed
         self.alone, self.since = False, 0.0
         self.step = None  # of a guest: the step of the mission that he has heard of
@@ -81,10 +139,20 @@ class Crew:
     def take(self, guests, position, yaw, ex_data):
         """The host is on his way into a mission: the guests follow him, into the same copy of it."""
         host = self.session
-        self.guests, self.things, self.since = list(guests), {}, time.monotonic()
+        self.guests, self.things, self.journal, self.since = list(guests), {}, Journal(), time.monotonic()
         for number, guest in enumerate(guests, 1):
             guest.enter_space(host.spaceno, beside(position, yaw, number), yaw, ex_data, space_id=host.space_id)
             guest.crew.join(host)
+
+    def late(self, guest, gameplay_data):
+        """The mission has begun, and somebody comes into it: beside the first one who is there, with all as it is now."""
+        host = self.session
+        one = next((one for one in self.members() if one.position and not one.combat.dead), host)
+        guest.enter_space(host.spaceno, beside(one.position, one.yaw, len(self.members())), one.yaw, gameplay_data, space_id=host.space_id)
+        guest.crew.join(host)
+        self.guests.append(guest)
+        guest.guids.update({eid: guid for guid, eid in self.things.items()})
+        self.journal.tell(guest)
 
     def join(self, host):
         guest, self.host, self.waiting = self.session, host, []
@@ -126,7 +194,7 @@ class Crew:
             guest.enemies, guest.combat.bullets, guest.prey = fresh, {}, type(guest.prey)(guest)
             for eid in host.crew.things.values():
                 guest.guids.pop(eid, None)
-        self.things = {}
+        self.things, self.journal = {}, Journal()
         for guest in guests:
             guest.log("crew: the host has left")
             guest.crew.home()
@@ -189,23 +257,30 @@ class Crew:
 
     def told(self, method, body, quiet=False):
         """This session has told its client something. If it is about a thing that all have, the others hear it, too."""
-        if self.alone or not (self.host or self.guests):
+        if self.alone or not (self.host or self.guests or getattr(self.session, "dungeon", None)):  # it has none at all until he is in his first place
             return
-        things = self.lead.crew.things
+        things, journal = self.lead.crew.things, self.lead.crew.journal
         if method == "area_create_entity":
             said = gate.pb_parse(body)
             if said[1][0] in OWN:
                 return
             eid, guid = said[2][0], said[3][0]
             things[guid] = eid
+            journal.gone(guid)
+            journal.made[guid] = body
             for one in self.others():
                 one.guids[eid] = guid
         elif method in ("entity_method", "update_aoi_props"):
             said = gate.pb_parse(body)
             if said[2 if method == "entity_method" else 1][0] not in things:
                 return
+            if method == "update_aoi_props":
+                journal.props(said[1][0], body)
         elif method == "update_aoi_info":
-            body = b"".join(gate.pb_field(1, one) for one in gate.pb_parse(body).get(1, []) if gate.pb_parse(one)[1][0] in things)
+            spots = {gate.pb_parse(one)[1][0]: one for one in gate.pb_parse(body).get(1, [])}
+            spots = {guid: one for guid, one in spots.items() if guid in things}
+            journal.spots.update(spots)
+            body = b"".join(gate.pb_field(1, one) for one in spots.values())
             if not body:
                 return
         elif method == "update_aoi_guid":
@@ -213,6 +288,7 @@ class Crew:
             if guid not in things:
                 return
             eid = things.pop(guid)
+            journal.gone(guid)
             for one in self.others():
                 one.guids.pop(eid, None)
                 one.crew.hear(method, gate.pb_field(1, one.guids[one.avatar_id]) + gate.pb_field(5, guid), quiet)
@@ -235,6 +311,8 @@ class Crew:
 
     def called(self, name, args, eid):
         """The mission has told the player of the host something that is for all."""
+        if not self.host and eid == self.session.avatar_id:
+            self.journal.called(name, args)
         if self.guests and name in CALLS and eid == self.session.avatar_id:
             for guest in self.guests:
                 guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
@@ -245,6 +323,8 @@ class Crew:
 
     def set(self, path, value, oper):
         self.session.strikes.fireteam.changed(path, value, oper)
+        if not self.host and path[0] == "Task_taskUIControlNodes":
+            self.journal.node(path, value, oper)
         if self.guests and path[0] in PROPS:
             for guest in self.guests:
                 if path == ["Movie_curMovie", "movieID"] and value:

@@ -19,6 +19,7 @@ import time
 import combat
 import gate
 import ground
+import handling
 import missions
 import solo
 
@@ -46,7 +47,10 @@ STYLES = {"": 4, "近战": 2, "狙击": 2, "精英": 2, "飞行": 1}  # how the 
 RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION = 1001, 1002, 1006, 1007, 1021, 1024, 1101, 1105, 1106
 DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS, ARMOR, SWEET = 1014, 1107, 1108, 1115, 1117, 1118, 1119, 1120, 1121, 1122
 BUDDIES, REBUILT, SAFEGUARD = 1010, 1011, 1023
-EFFECTS = (RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION, DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS,
+MEDIC = 1110
+MEDICS = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Elite", "Fallen": "Morgran_Fallen_Dreg_Pistol_Elite",
+          "Hive": "Morgran_Hive_Acolyte_Shredder_Elite", "Vex": "Morgran_Vex_Goblin_SlapRifle_Elite"}
+EFFECTS = (MEDIC, RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION, DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS,
            ARMOR, SWEET, BUDDIES, REBUILT, SAFEGUARD)
 BOOMS = {BLAST: (0.3, 4.0, 100.0), MANIA: (1.5, 5.0, 150.0), NUKE: (3.0, 9.0, 250.0)}  # seconds, metres, damage; ours but for the 1.5
 
@@ -128,7 +132,7 @@ def who(race, name):
 
 
 @functools.lru_cache(None)
-def groups(area, boss=False):
+def groups(area, boss=False, barriers=False):
     """The groups of an area: {(race, style): {place: [[(prefabs, spot, direction)] for each wave]}}. Those with "洋葱" belong to a mutator."""
     things, found = script(f"{WAVES}{area}_boss" if boss else WAVES + area), {}
     for thing in things.values():
@@ -138,7 +142,7 @@ def groups(area, boss=False):
         inside = " ".join(around)
         race = next((race for race in KINDS if race in inside), None)
         number = next((at for at, words in enumerate(ORDER) if re.search(words, around[0] if around else "")), None)
-        if not race or number is None or "洋葱" in name:
+        if not race or number is None or ("洋葱" in name) != barriers:
             continue
         style = next((style for style in STYLES if style and f"{race}{style}" in inside), "")
         place = name.split("-")[0] if not boss else ""
@@ -218,15 +222,39 @@ def offers(chosen):
     return [found[0], found[-1]] if len(found) > 1 else []
 
 
+def drop_mine(session, mines, spot, now):
+    props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
+    eid = session.create_in_space("InteractEntity", props, spot)
+    mines[eid] = spot, now + 1
+
+
+def triggered(session, mines, now):
+    for eid, (spot, armed) in list(mines.items()):
+        if now < armed:
+            continue
+        caught = [] if now >= armed + 8 else [one for one in session.crew.standing() if one.position and math.dist(spot, one.position) <= 2]
+        if caught or now >= armed + 8:
+            session.remove_entity(eid)
+            del mines[eid]
+            yield from caught
+
+
+def slow(one, value):
+    for pace in handling.PACES:
+        one.set_attr(one.avatar_id, [handling.ATTR, f"{pace}@add@Prey@entity"], value)
+
+
 class Prey:
     """The run of a session's player. If there are several (crew.py), it is that of the host, and the others have the same one."""
     box = BOX
 
     def __init__(self, session):
         self.session = session
+        self.webs, self.slowed = {}, {}
         self.leave()
 
     def leave(self):
+        self.webs.clear()  # the space and its entities have gone
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
@@ -240,11 +268,18 @@ class Prey:
 
     def calm(self):
         """Nothing goes on that a mutator has begun."""
+        for eid in self.webs:
+            self.session.remove_entity(eid)
+        self.webs.clear()
+        for one in self.slowed:
+            slow(one, None)
+        self.slowed.clear()
         self.soon = []  # (when, what, *with what)
         self.born, self.struck_at, self.dizzy = {}, {}, set()  # enemy -> since when, when it was hit last; those that a blow has hit
         self.colours = {}  # enemy -> (the element that does not hurt it, since when)
         self.pairs, self.risen = {}, set()  # enemy -> the one it is linked with; those that came back
         self.rebuilds = {}  # enemy -> until when it gets its health back. It does so once
+        self.medic = None
         self.sick, self.healed = {}, 0.0  # session -> until when nothing heals that player; when the enemies were healed last
 
     def run(self):
@@ -313,6 +348,8 @@ class Prey:
         for event in [event for event in self.soon if event[0] <= now]:
             self.soon.remove(event)
             event[1](*event[2:])
+        if self.running and (self.webs or self.slowed or self.has(3221)):
+            self.snares(now)
         if self.hardest and self.running:
             self.hardest.tick(now)
         if GENES in self.chosen and now > self.healed + 0.5:
@@ -451,6 +488,8 @@ class Prey:
         yield READY
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
+        if self.has(MEDIC) and self.waves:
+            self.send_medic()
         if self.hardest:
             self.hardest.begin(time.monotonic(), area)
         while self.score < self.most and time.monotonic() < end:
@@ -491,6 +530,7 @@ class Prey:
 
     def reinforce(self):
         number = len(self.session.enemies.alive())
+        fusion = self.hardest and self.hardest.has(hardprey.FUSION)
         while number < CROWD:
             if not self.waves:
                 if number > LEFT:
@@ -500,8 +540,14 @@ class Prey:
             if self.hardest and self.hardest.has(hardprey.TINY) and prefabs and tier(prefabs[0])[1] == "Normal":
                 prefabs = prefabs * 2  # OURS: twice as many. That they are smaller is not there
             for prefab, place, turned in missions.stand(prefabs, spot, yaw):
-                self.come(prefab, place, turned)
-            number += len(prefabs)
+                if fusion and self.hardest.fuse(prefab):
+                    continue
+                members = self.come(prefab, place, turned)
+                if fusion and members:
+                    rank = tier(prefab)[1]
+                    if rank == "Elite" or rank in hardprey.GREAT:
+                        self.hardest.waiting[rank] = members[0].eid
+                number += 1
         self.session.enemies.hunt()
 
     def come(self, prefab, place, turned, other=None):
@@ -514,6 +560,49 @@ class Prey:
         return members
 
     # ---- the mutators ----
+    def snares(self, now):
+        """Web mines and overlord fields share one movement penalty, even where they overlap."""
+        caught = {one: now + 3 for one in triggered(self.session, self.webs, now)}
+        if self.has(3221):
+            sources = [enemy.pos for enemy in self.session.enemies.alive() if hardprey.great(enemy)]
+            for one in self.session.crew.standing():
+                if one.position and any(math.dist(one.position, pos) <= 8 for pos in sources):
+                    caught.setdefault(one, now)
+        for one, until in caught.items():
+            if one not in self.slowed:
+                slow(one, -0.35)
+            self.slowed[one] = max(until, self.slowed.get(one, now))
+        for one, until in list(self.slowed.items()):
+            if one not in caught and now >= until:
+                slow(one, None)
+                del self.slowed[one]
+
+    def send_medic(self):
+        """One extra elite near the first wave. Our choice of carrier for the medic passive."""
+        prefab = MEDICS.get(self.race)
+        if prefab not in combat.table("BasePrefab/MonsterPrefab"):
+            return
+        _, spot, yaw = self.waves[0]
+        members = self.come(prefab, spot, yaw)
+        if members:
+            self.medic = members[0].eid
+            self.session.set_props(self.medic, {"GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0]})
+            self.soon.append((time.monotonic() + self.numbers(MEDIC)["interval"], self.treat))
+
+    def treat(self):
+        """The medic helps the nearby ally missing the greatest share of health."""
+        if not self.has(MEDIC) or self.session.monsters.get(self.medic, 0) <= 0:
+            return
+        numbers = self.numbers(MEDIC)
+        hp, full = self.session.monsters, self.session.full
+        injured = [eid for eid in self.near(self.medic, 12) if 0 < hp[eid] < full[eid]]
+        if injured:
+            eid = min(injured, key=lambda eid: hp[eid] / full[eid])
+            rank = tier(self.session.enemies.find(eid).prefab_id)[1]
+            key = "bossAndHeadRatio" if rank in hardprey.GREAT else "eliteRatio" if rank == "Elite" else "otherRatio"
+            self.mend(eid, numbers[key])
+        self.soon.append((time.monotonic() + numbers["interval"], self.treat))
+
     def pair(self, enemy, other=None):
         """Links it with another powerful enemy."""
         other = other or next((one.eid for one in self.session.enemies.alive()
@@ -569,6 +658,8 @@ class Prey:
         if not self.running or how is None:
             return amount
         gun, now = isinstance(how, str), time.monotonic()
+        if gun and self.blocked(self.by.position, enemy.pos):
+            return 0.0
         if self.rebuilds.get(monster, 0.0) > now or self.has(SAFEGUARD) and self.base(enemy) and any(
                 other and not self.base(other) for other in map(self.session.enemies.find, self.near(monster, GUARDS))):
             return 0.0
@@ -605,7 +696,7 @@ class Prey:
             now, before = time.monotonic(), self.struck_at.get(monster, -math.inf)
             self.struck_at[monster], enemy = now, self.session.enemies.find(monster)
             if self.hardest:
-                self.hardest.struck(monster, enemy)
+                self.hardest.struck(monster, enemy, amount)
             if self.has(ENTANGLED):
                 self.session.nine.gifts.blast(self.session.places[monster], 8.0, amount, monster)
             if self.has(PULSE) and enemy and self.base(enemy) and now - before > 1:
@@ -620,6 +711,9 @@ class Prey:
     def ill(self, who):
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
+
+    def blocked(self, start, end):
+        return bool(self.running and self.hardest and self.hardest.barrier and self.hardest.barrier.blocks(start, end))
 
     def wounded(self, who):
         """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""
@@ -638,6 +732,7 @@ class Prey:
             growth = self.numbers(GROWTH) if self.has(GROWTH) else {}
             grown = self.hardest.grown.get(enemy.eid, (0,))[0]
             impact = 0.9 if self.has(IMPACT) and tier(enemy.prefab_id)[1] == "Elite" else 1.0  # text of 3217
+            more *= self.hardest.fused.get(enemy.eid, 1.0)
             return more * impact * self.hardest.harder(who) * (1 + growth.get(f"damageRatio{grown}", 0.0))
         if self.rampaging(enemy):
             return more * 1.3
@@ -651,6 +746,8 @@ class Prey:
         monster, base, session = enemy.eid, self.base(enemy), self.session
         if self.hardest:
             self.hardest.died(enemy)
+        if base and self.has(3103, 3212) and random.random() < 0.25:
+            drop_mine(session, self.webs, tuple(session.places[monster]), time.monotonic())
         if self.has(ALARM):
             for other in self.near(monster, 10.0):  # in the live game they get a shield
                 self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))

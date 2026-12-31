@@ -82,6 +82,21 @@ class Goals(unittest.TestCase):
         self.assertEqual(book.state()["ready"], [120094])
         self.assertEqual(handbook.wanted(120094)["condition"]["gamePlayDifficulty"], 3)
 
+    def test_heroic_prey_and_legacy(self):
+        book = self.book
+        book.state()["level"] = 13
+        book.told = {120149: 0, 120150: 0}
+        won = self.s.avatar["finished"]
+        won.update({"3000101": 2, "1400101": 2, "1300202": 2})
+        book.check()
+        self.assertEqual(book.told, {120149: 0, 120150: 0})
+        won.update({"3000102": 1, "1400301": 1})
+        book.check()
+        self.assertEqual(book.told, {120149: 1, 120150: 1})
+        won.update({"3000202": 1, "1400301": 2})
+        book.check()
+        self.assertCountEqual(book.state()["ready"], [120149, 120150])
+
     def test_sparrow_participation(self):
         self.book.state()["level"] = 18
         self.book.told = {120161: 0}
@@ -116,6 +131,50 @@ class Goals(unittest.TestCase):
             self.assertEqual(self.book.count(120147), 0)
         self.s.avatar["questsDone"] = {task: 1 for story in stories for task in story}
         self.assertEqual(handbook.journeys_done(self.s, {}), len(stories))
+
+    def test_nucleus(self):
+        import anomaly
+        s, book = self.s, self.book
+        book.state()["level"] = 18
+        book.told = {120160: 0}
+        s.research.nucleus = Mock()
+        s.trove.data = b"game"
+        s.strikes.gameplay = 7000102
+        s.trove.pick(anomaly.NUCLEUS)
+        book.check()
+        self.assertEqual(book.state()["ready"], [])
+        s.trove.hunt.carry(False)
+        s.strikes.gameplay = 7000103
+        s.trove.pick(anomaly.NUCLEUS)
+        s.trove.pick(anomaly.NUCLEUS)
+        self.assertEqual(book.state()["ready"], [120160])
+        self.assertEqual(s.trove.hunt.count, 0)
+        s.trove.hunt.carry(False)
+        self.assertEqual(book.count(120160), 1)
+        self.assertFalse(handbook.nucleus({"buffID": 999}))
+        s.avatar.pop("nucleusPicked")
+        s.strikes.gameplay = 7000101
+        s.trove.pick(anomaly.NUCLEUS)
+        self.assertEqual(book.count(120160), 1)
+        self.assertEqual(book.state()["ready"], [120160])
+
+    def test_range_arrival(self):
+        import training
+        s, book = self.s, self.book
+        book.told = {120138: 0}
+        s.create_in_space = Mock(return_value=b"range")
+        s.training.arrive()
+        self.assertEqual(book.count(120138), 0)
+        s.spaceno = training.SPACE
+        with patch.object(training.strikes, "level", side_effect=OSError):
+            s.training.arrive()
+        self.assertEqual(book.count(120138), 0)
+        with patch.object(training.strikes, "level", return_value=Mock(things={})):
+            s.training.arrive()
+            s.training.arrive()
+        self.assertEqual(book.state()["ready"], [120138])
+        s.training.leave()
+        self.assertEqual(book.count(120138), 1)
 
     def test_existing_rewards(self):
         self.book.state().update(ready=[120087], claimed=[120084])
