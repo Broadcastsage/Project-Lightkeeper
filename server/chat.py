@@ -7,7 +7,7 @@ Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "mad
 "out": [aid, who was sent away]}}.
 Times are in milliseconds.
 
-The world, the places and the fireteams have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
+The world, the places, clans and fireteams have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
 their messages are not saved."""
 import json
 import secrets
@@ -29,7 +29,8 @@ KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group,
 
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
 TEAM = "team"  # TEAM_CHAT is 3 there, but so is GROUP above. The client never gets this one
-HALLS = WORLD, PLACE, TUTOR, TEAM
+PACK = "pack"  # ChatChannelType 2, separate from ChannelSummary.type
+HALLS = WORLD, PLACE, TUTOR, TEAM, PACK
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
 MENTORS = "Wmentor"
 OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
@@ -54,7 +55,8 @@ def team(session):
 def rooms(session):
     """The channels without a list of members that he is in now."""
     his = team(session)
-    return (*OFFICIAL, place(session), *([his.channel] if his else []))
+    pack = session.clan.channel()
+    return (*OFFICIAL, place(session), *([his.channel] if his else []), *([pack] if pack else []))
 
 
 def table():
@@ -76,7 +78,7 @@ def seen(channel, aid):
 
 def key(session, name):
     """Where a channel is in halls: somebody who plays offline has a world chat of his own."""
-    return f"{name}/{session.avatar['roleid']}" if name in OFFICIAL and getattr(session, "offline", False) else name
+    return f"{name}/{session.avatar['roleid']}" if (name in OFFICIAL or name.startswith("G")) and getattr(session, "offline", False) else name
 
 
 class Chat:
@@ -88,13 +90,14 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, the Mentor channel, where he is now, or his fireteam. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, where he is now, his clan or his fireteam. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
         if self.aid not in sessions or name not in rooms(sessions[self.aid]):
             return None
         his = team(sessions[self.aid])
         mine = key(sessions[self.aid], name)
-        channel = halls.setdefault(mine, {"type": TEAM if his and name == his.channel else OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
+        kind = TEAM if his and name == his.channel else PACK if name.startswith("G") else OFFICIAL.get(name, PLACE)
+        channel = halls.setdefault(mine, {"type": kind, "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
         here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in rooms(one)]]
         channel["members"] = {aid: channel["members"].get(aid) or {"joined": now(channel), "read": last(channel)} for aid in {self.aid: 0, **dict.fromkeys(here)}}
@@ -105,6 +108,11 @@ class Chat:
     def seen(self, channel):
         if channel["type"] in HALLS:  # also from before he came (but not in a fireteam), and not from whom he has blocked
             since = self.social.sessions[self.aid].strikes.fireteam.since * 1000 - 1 if channel["type"] == TEAM else 0
+            if channel["type"] == PACK:
+                pack = self.social.sessions[self.aid].clan
+                joined = pack.state()["members"][pack.roleid()]["joined"]
+                return [one for one in channel["messages"] if channel["posted"][one["messageId"]] >= joined
+                        and not friends.has_blocked(self.aid, one["poster"])]
             return [one for one in channel["messages"] if one["ts"] >= since and not friends.has_blocked(self.aid, one["poster"])]
         return seen(channel, self.aid)
 
@@ -283,6 +291,12 @@ class Chat:
                "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
         everybody = list(channel["members"])
         if channel["type"] in HALLS:
+            if channel["type"] == PACK:
+                # The wire timestamps can run ahead in a burst. Compare actual send time with membership instead.
+                posted = channel.setdefault("posted", {})
+                posted[one["messageId"]] = time.time()
+                for old in channel["messages"][:max(0, len(channel["messages"]) + 1 - KEPT)]:
+                    posted.pop(old["messageId"], None)
             channel["messages"].append(one)
             del channel["messages"][:-KEPT]
             everybody = [aid for aid in everybody if not friends.has_blocked(aid, self.aid)]
@@ -300,6 +314,10 @@ class Chat:
         if sender := self.social.sessions.get(self.aid):
             with gate.DB.whole():
                 sender.triumphs.happened("ChatClientSendMsg")
+                if channel["type"] == PACK and one["message"].strip():
+                    sender.avatar["packMessages"] = sender.avatar.get("packMessages", 0) + 1
+                    if 120137 in sender.handbook.told:
+                        sender.handbook.check()
                 gate.DB.save()
         return one["messageId"]
 

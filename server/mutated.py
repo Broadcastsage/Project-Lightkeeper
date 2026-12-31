@@ -20,7 +20,7 @@ WRONG = 0.1  # what a Light ability of another kind takes: nobody else is there 
 PATIENCE = 60.0  # seconds with the owner of a shield until the Light ability is there without the task: maybe nobody is left to defeat
 REACH, AGAIN = 8.0, 0.5  # metres and seconds: whom the ability reaches when it says nothing about a hit, and how often it hits the same enemy
 RAGE = 1.5  # how much harder the enemies near him hit. The table says 5, which would be death
-AEGIS, HEAL, RAMPAGE = "msAegis01", "msHeal01", "msOverload01"  # GameplayModifierData; the fourth one, msCage01, is not there yet
+AEGIS, HEAL, RAMPAGE, CAGE = "msAegis01", "msHeal01", "msOverload01", "msCage01"
 WEAPON, ABILITY = 1, 2  # TargetListenData.condition.damageType
 
 
@@ -67,6 +67,7 @@ class Mutated:
         self.second = {}  # enemy -> current tag after the first shield breaks
         self.kept = set()  # enemies that nothing hurts for a moment (msAegis01)
         self.count, self.ready, self.since, self.next, self.turn = 0, False, 0.0, 0.0, 0
+        self.cage, self.again = None, 0.0  # lock, trapped player, shield owner, expiry; next possible cast
         self.told = False  # whether the task is on the screen
 
     @property
@@ -142,6 +143,8 @@ class Mutated:
         strikes.skills(self.session, {"skillID": card(self.item)["skillID"], "ReplaceSkills": []}, True)
 
     def leave(self):
+        self.release()
+        self.again = 0.0
         if self.ready:
             strikes.skills(self.session, {"skillID": card(self.item)["skillID"], "ReplaceSkills": []}, False)
         self.tell(None)
@@ -152,6 +155,8 @@ class Mutated:
         self.count, self.ready = 0, False
 
     def remove(self, eid):
+        if self.cage and self.cage[2] == eid:
+            self.release()
         self.on.pop(eid, None)
         self.second.pop(eid, None)
         self.hits.pop(eid, None)
@@ -159,6 +164,7 @@ class Mutated:
 
     def won(self):
         """The card is used up ("Consumable"); that this happens at the end is ours."""
+        self.release()
         if self.here and self.item:
             self.session.rewards.pay(self.item, 1)
             self.equip(self.item)
@@ -208,6 +214,8 @@ class Mutated:
         shield[0] = max(0.0, shield[0] - card(self.item).get("value", 0) / solo.share(self.session) * (1.0 if fits(skill, kind) else WRONG))
         if not shield[0] and self.next_shield(eid):
             return
+        if not shield[0] and self.cage and self.cage[2] == eid:
+            self.release()
         self.session.set_props(eid, {"shield": shield[0]})
         self.session.log(f"mutated shield: {shield[0]:.0f} of {shield[1]:.0f} left")
 
@@ -228,6 +236,58 @@ class Mutated:
     def number(self, name):
         return combat.table("GameplayModifierData").get(self.here.get("perkID"), {}).get("params", {}).get(name, 0.0)
 
+    def pace(self, one, value):
+        import handling
+        for pace in handling.PACES:
+            one.set_attr(one.avatar_id, [handling.ATTR, f"{pace}@add@Cage@entity"], value)
+
+    def release(self):
+        if self.cage:
+            lock, one, _, _ = self.cage
+            self.cage = None
+            self.pace(one, None)
+            if lock in self.session.guids:
+                self.session.remove_entity(lock)
+
+    def hit(self, eid):
+        """The prisoner or a teammate shot the marked lock."""
+        if not self.cage or self.cage[0] != eid:
+            return False
+        self.release()
+        return True
+
+    def prison(self, now, owners):
+        """A breakable lock in front of the nearest player. See docs/mutated.md."""
+        if self.cage:
+            _, one, owner, end = self.cage
+            if now >= end or owner not in owners or one not in self.session.crew.standing():
+                self.release()
+                self.again = now + self.number("cd")
+            return
+        if not owners:
+            self.again = 0.0
+            return
+        if not self.again:
+            self.again = now + self.number("cd")
+        if now < self.again:
+            return
+        targets = [(math.dist(one.position, self.session.places[eid]), one, eid) for one in self.session.crew.standing()
+                   if one.position and one.landed for eid in owners]
+        if not targets:
+            return
+        distance, one, owner = min(targets, key=lambda target: target[0])
+        if distance > 25:
+            return
+        import fights
+        x, y, z = one.position
+        spot = (x + 3 * math.sin(one.yaw), y + 1, z + 3 * math.cos(one.yaw))
+        props = {**fights.CRYSTAL, "charid": "s4389", "camp": 3, "maxhp": 1.0, "hp": 1.0, "createTime": time.time(),
+                 "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0]}
+        lock = self.session.create_in_space("Destructible", props, spot)
+        self.cage = lock, one, owner, now + self.number("duration")
+        self.again = now + self.number("cd")
+        self.pace(one, -0.85)
+
     def tick(self, now):
         """What the owners of a shield do now and then."""
         if now < self.next or not self.on or not self.here:
@@ -236,6 +296,8 @@ class Mutated:
         if not self.ready and self.item and self.since and now > self.since + PATIENCE:
             self.wake()
         owners = [eid for eid in self.on if self.holds(eid) and eid in self.session.places and self.session.monsters.get(eid, 0) > 0]
+        if self.here.get("perkID") == CAGE:
+            self.prison(now, owners)
         if not owners:
             for enemy in filter(None, map(self.session.enemies.find, self.kept)):
                 self.session.strikes.protect(enemy, False)

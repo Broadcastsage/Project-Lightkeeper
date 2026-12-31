@@ -23,6 +23,29 @@ class Goals(unittest.TestCase):
         self.book.props()
         self.book.told = {120087: 0, 120084: 0}
 
+    def test_pack_chat(self):
+        self.book.told = {120137: 0}
+        self.s.avatar["packMessages"] = 9
+        self.book.check()
+        self.assertEqual(self.book.told, {120137: 9})
+        self.s.avatar["packMessages"] += 1
+        self.book.check()
+        self.assertEqual(self.book.state()["ready"], [120137])
+
+    def test_pack(self):
+        s, book = self.s, self.book
+        book.told = {120135: 0, 120136: 0}
+        s.avatar["hunt"] = {"ways": 1}
+        book.check()
+        self.assertFalse(book.state()["ready"])
+        s.avatar["clan"] = {"id": "pack"}
+        book.check()
+        self.assertEqual(book.state()["ready"], [120135])
+        s.avatar["hunt"]["finished"] = True
+        book.check()
+        book.check()
+        self.assertEqual(book.state()["ready"], [120135, 120136])
+
     def test_distinct_clears(self):
         s, book = self.s, self.book
         book.check()

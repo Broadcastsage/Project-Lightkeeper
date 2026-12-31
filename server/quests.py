@@ -1017,6 +1017,7 @@ class Quests:
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
         it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts, and so does any run of Morgran's Prey."""
+        self.session.mentor.promote()
         counted = set()  # a group has several missions, but one run is only one step
         for quest, param in self.missions():
             if quest not in counted and (
@@ -1038,6 +1039,8 @@ class Quests:
             self.session.enter_dungeon(MISSIONS[panel])
 
     def pass_mission(self, quest, param):
+        for place in rules(param).get("dungeonList") or []:
+            missions.lacks(f"mission {place}, which quest {quest} counts as won", tuple(missions.names(place)))
         if reward := reward_of(param):
             self.session.rewards.give(reward)
         self.finish(quest, self.active()[str(quest)]["node"])

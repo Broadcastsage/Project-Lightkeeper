@@ -18,6 +18,7 @@ import re
 import statistics
 
 import combat
+import gate
 import rifts
 import seen
 
@@ -146,6 +147,16 @@ def turn(things, thing):
 def names(dungeon):
     """Its level scripts."""
     return combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])
+
+
+@functools.lru_cache(None)
+def lacks(what, scripts):
+    """Those of these level scripts that are not in runtime/levels, and the log says once what does not work without them."""
+    gone = [name for name in scripts if not os.path.exists(os.path.join(LEVELS, name + ".json"))]
+    if gone:
+        gate.LOGF(f"{what}: missing in runtime/levels: {', '.join(gone)}. The copy of the game may be incomplete: tools/packs.py says which packs it lacks, "
+                  "then Prepare has to run again (tools/prepare.py)")
+    return gone
 
 
 @functools.lru_cache(None)

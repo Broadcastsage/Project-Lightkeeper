@@ -54,6 +54,45 @@ class Mutators(unittest.TestCase):
         self.session.monsters[eid] = 0
         self.prey.ends(self.foes[eid])
 
+    def test_web_and_slow_field(self):
+        one = self.session
+        one.crew.standing = lambda: [one]
+        one.position = [2, 0, 0]
+        self.add(SMALL, "Normal", 0)
+        self.add(BIG, "Head", 10).pos = [10, 0, 0]
+        self.prey.chosen = [3103]
+        with patch.object(prey.random, "random", return_value=0.1):
+            self.die(SMALL)
+        self.after(0.9)
+        one.set_attr.assert_not_called()
+        self.after(0.2)
+        self.assertEqual([c.args[-1] for c in one.set_attr.call_args_list], [-0.35] * 3)
+        self.assertFalse(self.prey.webs)
+        self.prey.chosen.append(3221)
+        self.after(4)
+        self.assertEqual(one.set_attr.call_count, 3)
+        one.position = [1, 0, 0]
+        self.after(0.1)
+        self.assertEqual([c.args[-1] for c in one.set_attr.call_args_list][3:], [None] * 3)
+        one.position = [3, 0, 0]
+        self.after(0.1)
+        self.prey.calm()
+        self.assertEqual(one.set_attr.call_count, 12)
+        self.assertFalse(self.prey.slowed)
+
+    def test_web_expires(self):
+        self.session.crew.standing = lambda: []
+        self.add(SMALL, "Normal", 0)
+        self.add(BIG, "Elite", 0)
+        self.prey.chosen = [3212]
+        with patch.object(prey.random, "random", return_value=0.1):
+            self.die(BIG)
+            self.assertFalse(self.prey.webs)
+            self.die(SMALL)
+        self.after(9.1)
+        self.session.remove_entity.assert_called_once()
+        self.assertFalse(self.prey.webs)
+
     def test_buddy_comes_back(self):
         self.pair()
         self.die(BIG)

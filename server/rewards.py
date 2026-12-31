@@ -458,6 +458,7 @@ class Rewards:
         """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
         the end lists it all. more: other rewards from the same chest."""
         session, price = self.session, cost(gameplay)
+        session.hunt.chest()
         if price:
             session.characters.practise(price)
             session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
@@ -734,7 +735,7 @@ class Rewards:
         mark = number * 1000 + level if number and level else number
         if mark is not None and mark not in looked:
             looked.append(mark)
-            gate.DB.save()
+            gate.DB.soon()
             self.looked(mark)
 
     def looked(self, mark):
@@ -905,7 +906,7 @@ class Rewards:
             record = self.session.avatar.get(saved, {}).get(uid)
             if record and record["isNew"]:  # it tells us twice
                 record["isNew"] = type(record["isNew"])(0)
-                gate.DB.save()
+                gate.DB.soon()
                 self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, uid, "isNew"], record["isNew"])
 
     def latest(self, thing):
@@ -947,8 +948,14 @@ class Rewards:
 class Handlers:
     """Reward claims and calls at a chest, for GateSession."""
     def cs_ShopCenter__OnBuy(self, eid, product=None, times=None, *rest):
-        if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31:
+        if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31 and not self.hunt.sold(product, times):
             self.shops.gift(product, times)
+
+    def cs_Space__TakeDownloadReward(self, eid, *rest):
+        self.bonuses.download()
+
+    def cs_BlackMarketer__ReceiveAffectionLevelRewardList(self, eid, levels=(), *rest):
+        self.bonuses.ranks(levels)
 
     def cs_TeamLevel__GiveAllReward(self, eid, *rest):
         pending = self.rewards.pending_levels()

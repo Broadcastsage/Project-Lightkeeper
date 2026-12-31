@@ -29,6 +29,8 @@ async def main():
     same("a search for nothing", (await a.ask(USERS, 15, {"name": " ", "cursor": 0, "limit": 20}))["users"], [])
 
     # an invitation
+    junior, rookie = social.sessions["1"].mentor, social.sessions["2"].mentor
+    junior.state()["status"] = 2
     for nobody in "1", "99", "":
         same("nobody to invite", await a.saf(friends.SEND, target=nobody), friends.GONE)
     one = (await a.saf(friends.SEND, target="2", intimate_relationship=0, extra={"name": "Ana"}))["invitation"]
@@ -50,7 +52,13 @@ async def main():
     same("no invitation", await b.saf(friends.ACCEPT), friends.GONE)
     same("still nobody", await a.friends(), [])
     # what he sends back is not believed: neither who it is from nor to whom
+    same("a pending invitation gives no Mentor points", junior.state().get("counts"), None)
     done_ = await b.saf(friends.ACCEPT, invitation={**one, "fromAid": "3", "toAid": "1"})
+    if friends.gate.game_table("MentorTargetData"):
+        same("a new friendship with a New Light", junior.state()["counts"].get("210003"), 1)
+        same("only for the Junior Mentor", rookie.state().get("counts"), None)
+        junior.befriended(social.sessions["2"])
+        same("one credit per friend per day", junior.state()["counts"].get("210003"), 1)
     same("accepted", (done_["invitation"]["status"], done_["invitation"]["fromAid"]), (friends.ACCEPTED, "1"))
     same("friends", [await who.friends() for who in (a, b, c)], [["2"], ["1"], []])
     same("the second push", b.heads[1:] and (b.heads[1]["rpcid"], b.heads[1]["metaData"]), ("P2", {}))

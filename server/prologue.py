@@ -1489,13 +1489,15 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
+                    elif self.crew.lead.mutated.hit(monster):
+                        pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
                         pass
                     elif exploration.hit(self, monster):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
-                                           hit.get(KEY_HIT_POS)):
+                                           hit.get(KEY_HIT_POS), data.get(KEY_ID)):
                         pass
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
@@ -1584,7 +1586,7 @@ class Prologue:
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
-            self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
+            self.training.dealt(self.training.cost(monster, hp, amount), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
                 self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos), blast)
             if not self.beginner:
@@ -1592,7 +1594,7 @@ class Prologue:
                 if hp <= amount:
                     self.season.happened("KillMonster")
                     self.triumphs.killed(enemy, weak, how)
-        hp = self.monsters[monster] = lead.acts.hurt(monster, max(0.0, hp - amount)) if left is None else left
+        hp = self.monsters[monster] = self.training.lasts(monster, lead.acts.hurt(monster, max(0.0, hp - amount)) if left is None else left)
         if tariq is not None and enemy:
             cn_tarik.dealt(self.feats, monster, tariq, whole)
         self.set_props(monster, {"hp": hp})

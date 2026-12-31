@@ -83,6 +83,8 @@ def owned(session, condition):
 
 def won(session, condition):
     """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
+    if condition == {"isMentorTutorial": 1}:
+        return session.avatar.get("mentor", {}).get("tutorials", 0)
     if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == 2:
         records = session.avatar.get("nine", {}).get("records", {})
         return sum(record.get("finishScore", 0) >= condition["scoreStage"] for play, record in records.items()
@@ -129,6 +131,8 @@ def possible(target):
         goals = parts(want)
         return len(goals) >= want.get("targetValue", 1) and all(
             wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
+    if want.get("listenEvent") == "ChatClientSendMsg":
+        return want.get("condition") == {"chatChannelType": 2}
     if want.get("listenEvent") == "ArriveSpace":
         return want.get("condition") == {"idValue": strikes.training.SPACE, "idType": "map"}
     if want.get("listenEvent") == "AddBuff":
@@ -141,10 +145,14 @@ def possible(target):
         return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
         import nine
+        import races
         condition = goal_condition(target)
+        if condition == {"isMentorTutorial": 1}:
+            return any(rule.get("mentorTutorial") and strikes.course(int(play)) for play, rule in combat.table("ActivityRuleData").items())
         if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
             condition = {"gamePlayType": nine.ORDER}
-        return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play)))
+        return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play))
+                                                    or strikes.rules(int(play)).get("gameplayType") == races.RACE and races.tracks(int(play)))
                    for play in combat.table("ActivityRuleData"))
     return want.get("listenEvent") in COUNTED
 
@@ -190,6 +198,9 @@ def trained(session, condition):
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
            "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
            "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
+           "ChatClientSendMsg": lambda s, c: s.avatar.get("packMessages", 0) if c == {"chatChannelType": 2} else 0,
+           "JoinGuild": lambda s, c: int(bool(s.avatar.get("clan") or s.avatar.get("joinedClan"))),
+           "GuildTreasureActionFinish": lambda s, c: int(bool(s.avatar.get("hunt", {}).get("finished"))),
            "FinishRoleStory": journeys_done,
            "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
            "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
