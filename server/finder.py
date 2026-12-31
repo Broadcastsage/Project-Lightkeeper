@@ -17,11 +17,13 @@ CODE, UNTIL, LISTING, TARGET, LEVEL = "teamCode", "teamCodeValidTime", "teamRecr
 NONE = {"id": "", "editTime": 0}  # an empty id: no listing (TeamConst.NO_RECRUIT_FLAG)
 WRONG_CODE = 26  # JOIN_RESULT_
 OK, FOUND_NOT, FOUND_FULL = 0, 1, 2  # RECRUITMENT_RESULT_
-P_FULL, P_LISTED, P_NOT_LEADER, P_PLAYING, P_LOCKED, P_UNKNOWN = 1, 2, 3, 4, 5, 6  # POST_RECRUITMENT_RESULT_
+P_UNKNOWN, P_FULL, P_LISTED, P_NOT_LEADER, P_PLAYING, P_LOCKED = 1, 2, 3, 4, 5, 7  # POST_RECRUITMENT_RESULT_ (1: something is missing)
+FOR_ANOTHER = 16  # QUIT_TEAM_REASON_QUIT_REQUEST_RECRUITMENT
 T_OK, T_NOT_LEADER, T_UNKNOWN, T_PLAYING = 0, 1, 2, 3  # SET_GAMEPLAY_
 # What a listing says besides its activity (UConst.RecruitmentKey): the kind of value, and the longest text or list
-KEYS = {"title": str, "comments": str, "language": str, "templateID": int, "teamLevel": int, "troveRank": int, "chapterLevel": int, "pvpRank": int,
-        "prestigeStrikeRank": int, "prestigeLayer": int, "needVoice": bool, "autoJoin": bool, "tagList": list}
+ALL, ANY = 0, 0  # the activity of "All Activities", and a filter or a wish that is not set
+KEYS = {"title": str, "comments": str, "language": int, "templateID": int, "teamLevel": int, "troveRank": int, "chapterLevel": int, "pvpRank": int,
+        "prestigeStrikeRank": int, "prestigeLayer": int, "prestigeModifierData": dict, "needVoice": bool, "autoJoin": bool, "tagList": list}
 LONGEST, MOST = 200, 50
 
 
@@ -121,30 +123,33 @@ class Board:
         self.team.grow(who)
 
     # ---- a listing ----
-    def room(self):
+    def room(self, gameplay=None):
+        """How many can be in the fireteam of the listing."""
         import fireteams
-        return min(fireteams.SIZE, rules((self.listing or {}).get("gameplayID")).get("maxTeamAvatarNum") or fireteams.SIZE)
+        return min(fireteams.SIZE, rules(self.listing["gameplayID"] if gameplay is None else gameplay).get("maxTeamAvatarNum") or fireteams.SIZE)
 
     def post(self, data, edit=False):
         me = self.session
 
         def reply(code):
             me.entity_call("Team.RequestPostRecruitmentReply", code, {}, eid=me.avatar_id)
-        gameplay = number(data.get("gameplayID")) if isinstance(data, dict) else 0
+        data = data if isinstance(data, dict) else {}
+        gameplay = data.get("gameplayID") if type(data.get("gameplayID")) is int else -1
         if not self.team.leads:
             return reply(P_NOT_LEADER)
         if edit != bool(self.listing):
             return reply(P_LISTED) if self.listing else None
         if me.strikes.gameplay:
             return reply(P_PLAYING)
-        if not rules(gameplay):
+        if gameplay != ALL and not rules(gameplay) or "gameplayID" not in data:
             return reply(P_UNKNOWN)
-        if me.conditions.locks.why(gameplay):
+        if gameplay != ALL and me.conditions.locks.why(gameplay):
             return reply(P_LOCKED)
-        if len(self.members()) >= (rules(gameplay).get("maxTeamAvatarNum") or math.inf):
+        if len(self.members()) >= self.room(gameplay):
             return reply(P_FULL)
         said = {key: data[key] for key, kind in KEYS.items() if type(data.get(key)) is kind}
-        said = {key: value[:LONGEST] if isinstance(value, str) else [str(tag)[:LONGEST] for tag in value[:10]] if isinstance(value, list) else value
+        said = {key: value[:LONGEST] if isinstance(value, str) else [str(tag)[:LONGEST] for tag in value[:10]] if isinstance(value, list)
+                else dict(list(value.items())[:10]) if isinstance(value, dict) else value
                 for key, value in said.items()}
         now = time.time()
         self.listing = {**said, "gameplayID": gameplay, "id": self.listing["id"] if edit else f"{me.avatar['roleid']}_{int(now * 1000)}", "editTime": now}
@@ -210,7 +215,7 @@ class Board:
             return reply(FOUND_NOT)
         if len(board.members()) >= board.room():
             return reply(FOUND_FULL)
-        self.team.quit()
+        self.team.quit(FOR_ANOTHER)
         if not board.listing.get("autoJoin"):
             return self.team.ask(uid, listed=True)
         board.let_in(me)
@@ -255,7 +260,7 @@ def fits(listing, wanted):
                 return False
     language = wanted.get("language")
     return (listing.get("teamLevel", 0) >= number(wanted.get("teamLevel")) and
-            (not language or listing.get("language") == language) and (not wanted.get("needVoice") or bool(listing.get("needVoice"))))
+            (language in (None, ANY) or listing.get("language") == language) and (not wanted.get("needVoice") or bool(listing.get("needVoice"))))
 
 
 class Handlers:

@@ -141,6 +141,14 @@ class Finder(unittest.TestCase):
             self.b.cs_Team__PostRecruitment(self.b.avatar_id, wrong)
             self.assertEqual(self.heard(self.b, "Team.RequestPostRecruitmentReply")[-1][0], finder.P_UNKNOWN)
 
+    def test_for_all_activities(self):
+        self.assertEqual(self.post(self.a, gameplayID=finder.ALL, autoJoin=True), finder.OK)
+        self.assertEqual(len(self.list(self.b)), 1)
+        self.assertEqual(self.list(self.b, gameplayCondition={8: {}}), [])
+        for one in (self.b, self.c, self.d):
+            self.answer(one, self.list(one)[0])
+        self.assertEqual(len(self.a.strikes.fireteam.team.members), 4)  # there is room for six
+
     def test_changed_and_taken_back(self):
         self.post(self.a)
         first = self.data(self.a)["teamRecruitment"]
@@ -169,12 +177,12 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.list(self.b), [])
 
     def test_filters(self):
-        self.post(self.a, teamLevel=5, language="en")
+        self.post(self.a, teamLevel=5, language=101)
         self.b.avatar["teamLevel"] = 9
         for wanted, there in (({}, 1), ({"gameplayCondition": {8: {}}}, 1), ({"gameplayCondition": {"2001": {}}}, 1), ({"gameplayCondition": {5: {}}}, 0),
                               ({"gameplayCondition": {8: {"entranceIDList": [13002], "difficultyList": [1]}}}, 1),
                               ({"gameplayCondition": {8: {"entranceIDList": [13001]}}}, 0), ({"gameplayCondition": {8: {"difficultyList": [2]}}}, 0),
-                              ({"language": "en"}, 1), ({"language": "de"}, 0), ({"needVoice": True}, 0), ({"teamLevel": 6}, 0)):
+                              ({"language": 101}, 1), ({"language": finder.ANY}, 1), ({"language": 102}, 0), ({"needVoice": True}, 0), ({"teamLevel": 6}, 0)):
             self.assertEqual(len(self.list(self.b, **wanted)), there, wanted)
         self.b.avatar["teamLevel"] = 4  # they want somebody stronger
         self.assertEqual(self.list(self.b), [])
