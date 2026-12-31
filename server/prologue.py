@@ -1489,6 +1489,8 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
+                    elif self.crew.lead.mutated.hit(monster):
+                        pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
                         pass

@@ -54,7 +54,15 @@ It assumes the same format as combat scene loot. A named `RewardDrop` pool yield
 Items with pickup handlers appear at the enemy's position. Ordinary items go directly to inventory. Both use `item_count`. A `RewardDetail` name goes through the regular reward system. Unknown IDs and unsupported shapes add nothing.
 This is additional to ordinary enemy drops. The field location, format and frequency still need in-game verification.
 
+## Cage
+
+For `msCage01` the modifier specifies a 15-second cooldown and 20-second duration. Its passive 2997
+is the cage skill in SkillInfo. Our version puts a marked crystal three metres in front of the nearest
+grounded player within 25 metres of a shield owner. The player loses 85% of movement speed until
+someone shoots the lock once, the owner loses its shield, the player falls or time runs out.
+The crystal, one target at a time, distances and movement penalty are local choices.
+
 ## Not there yet
 
-- `msCage01`, the leaderboard and the points, and random selection from `perkPool` and `shieldPool`.
+- The leaderboard and the points, and random selection from `perkPool` and `shieldPool`.
 - What the client shows when one chooses a card has not been tried: only the calls are answered.
