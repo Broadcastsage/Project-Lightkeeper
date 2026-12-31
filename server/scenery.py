@@ -14,6 +14,9 @@ import time
 import gate
 
 LOCAL = "Summon_summoneds"
+# Barriers whose owner the client has to know. It looks for him in the Summon component, so in Summon_ownerID and not in ownerID. The dome of Jolder's Super
+# (SkillShield1) says at its end that the Super (229) is over, but only to its owner: without him the client never lets her use it again.
+OWNED = {1}
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
 PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
 OURS = 2  # camp: that of a player. The client knows no 1, and in any other a barrier is red, as that of an enemy
@@ -115,8 +118,12 @@ class Scenery:
 
     def barrier(self, key, shield, spot, seconds, life, caught, yaw=0.0, end=None):
         """shield: a row of SkillShieldInfo. life: what it catches; infinite if nothing but its time ends it."""
-        full = float(life) if math.isfinite(life) else 9999.0
-        one = self.entity(key, "SummonedShieldEntity", {"skillShieldID": shield, "hp": full, "maxhp": full}, spot, seconds, yaw)
+        full, props = float(life) if math.isfinite(life) else 9999.0, {}
+        if shield in OWNED:
+            me, now = self.session.avatar_id.decode(), time.time()
+            props = {"Summon_ownerID": me, "Summon_directOwnerID": me, "Summon_ownerKind": 1, "Summon_startTime": now, "Summon_duration": float(seconds),
+                     "Summon_overTime": now + seconds, "Summon_keepTime": float(seconds)}
+        one = self.entity(key, "SummonedShieldEntity", {"skillShieldID": shield, "hp": full, "maxhp": full, **props}, spot, seconds, yaw)
         one.life, one.most, one.caught, one.end = life, life, caught, end
         return one
 

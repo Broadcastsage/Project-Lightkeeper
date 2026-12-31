@@ -204,6 +204,8 @@ characters has used all abilities on the practice range of the game without an e
   `ClearEffectInWorldByServer` look for it at the body of the player, where those of the world are not. So the server sends a long one in pieces of about two seconds.
 
 Everything of a player has **camp 2**. The client does not know a camp 1 (`UConst.IsFriendNew` reports an error), and in any other camp a barrier is red, as that of an enemy.
+The dome of Jolder's Super also needs `Summon_ownerID`. The client sets `isDuringSuperAbility229` when the Super begins and clears it when the dome ends
+(`SkillShield1.OnFinish`), on the owner of the dome, whom it looks up there. Without him the flag stays, and the button of the Super does nothing until the game is started again.
 Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
 `{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
 Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.

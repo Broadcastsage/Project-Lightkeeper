@@ -180,6 +180,23 @@ class Crew(Players):
         self.assertEqual((self.a.monsters[foe], self.b.monsters[foe]), (70.0, 70.0))
         self.assertIs(self.b.enemies.find(foe), self.a.enemies.find(foe))
 
+    @unittest.skipUnless(FOE, "no tables")
+    def test_guest_kills_the_last_exploding_enemy(self):
+        self.arrive()
+        self.a.mission, self.a.step = PIT, 0
+        for kind in ("Common_Hive_Thrall_Cursed_Normal", "Common_Fallen_Shank_Exploder_Normal"):
+            with self.subTest(kind=kind):
+                eid = self.a.enemies.add(kind, SPOT, 0.0, 100.0)
+                enemy = self.a.enemies.find(eid)
+                self.assertTrue(enemy.bursts)
+                self.a.fight = [eid]
+                with (patch.object(prologue, "story_of", lambda mission: [{"fight": "wave"}] if mission else ()),
+                      patch("asyncio.get_running_loop") as loop, patch.object(self.a, "later") as later):
+                    self.b.damage(eid, {}, 1e9)
+                self.assertEqual(self.a.monsters[eid], 0.0)
+                later.assert_called_once_with(prologue.PAUSE, 0, self.a.held)
+                self.assertIn(self.a.combat.blast, [call.args[1] for call in loop.return_value.call_later.call_args_list])
+
     def test_the_objective_on_the_way(self):
         path = ["Task_taskUIControlNodes", "n"]
         self.a.set_attr(self.a.avatar_id, path, {"nodeID": "n"})

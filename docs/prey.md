@@ -76,6 +76,7 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1106 Resistance Injection | powerful enemies take less damage near others |
 | 1107 Wild Growth | powerful enemies hurt more and more |
 | 1108 Self-healing Gene | common enemies heal after a hit |
+| 1110 Medic | one extra elite treats the nearby ally missing the largest share of its health |
 | 1115 Anti-heal Rounds | a hit keeps him from healing for a while; a kill heals him |
 | 1117 Quantum Entanglement | all take 2.5 times less damage, but the others within 8 metres take it, too |
 | 1118 Sound the Alarm | dying enemies heal the others within 10 metres a second later (in the live game that is a shield on top) |
@@ -127,8 +128,19 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
 3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), medics (3208), barriers (3218, 3289), fields that slow or pull (3221,
+(3202, 3301), two that become one (3203), fields that slow or pull (3221,
 3222), 3264, crystals (3266), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+Medics (1110 and 3208) heal once per second. On ordinary runs they restore 25% of a common enemy's
+maximum health, 15% for an elite and 10% for overlords and stronger enemies. In Hard Prey those amounts
+are 30%, 20% and 15%. We use a marked elite of the round's faction near the first wave. It heals one
+other enemy within 12 metres and stops when killed. The choice of medic, target and range is local.
+
+Barrier modifiers 3218 and 3289 add a group from the area's barrier spawn markers. Its first enemy carries a barrier
+of eight or ten metres respectively. Move inside to shoot the carrier. The server blocks gunfire in both directions,
+including shots that would cross the sphere between two outside points. It uses the positions at hit time.
+The local version uses one group per round and a marker and objective in place of a rendered dome.
+It does not change Power or stop abilities, Sparrow hits or shots against scenery.
 
 Phantom Thieves (3268) sends a fleeing treasure enemy along a patrol path in 3001201 and 3002101.
 One appears 3–12 seconds into each affected round. Catch it for twice the ordinary elite score. An escape gives no points.
@@ -186,8 +198,7 @@ tasks, score and rewards. Some modifiers still have no effect as listed above. T
 
 - The window looks for a film for each mutator. That of 1014 (`311`) is not in our files: the client reports an error, and goes on without it.
 - What the shield of 1011, the link of 1010 and the protection of 1023 look like.
-- 1110 Medic heals 25 % each second (15 % an elite, 10 % a greater one; table), but who the medics are is only a label, `sp3`, that nothing
-  explains. The same goes for 1111 (`sp4`), 1125 (`sp5`) and 1026 (`sp1`).
+- Which enemies the labels for 1110 (`sp3`), 1111 (`sp4`), 1125 (`sp5`) and 1026 (`sp1`) refer to.
 - 1003, 1008 and 1013 bring no points, and have no picture and no film: so they were most likely not offered.
 - Other numbers of the table that are not used, because it is not clear what they are a share of, or how they go with the text: 1006 (damage 50,
   range 4, but the text says 8 metres), 1105 (0.1, 0.13 and 0.2 by rank), 1107 (three steps, 10 seconds apart), 1108 (0.2 for 3 seconds, again after 20).
