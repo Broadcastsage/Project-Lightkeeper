@@ -266,6 +266,18 @@ class Squad(pvpbots.Squad):
                     if quest.parts[eid] in quest.deed.left and (not lead or math.dist(point.spot, lead.position) < AWAY):
                         yield point.spot
 
+    def errands(self, bot):
+        """A chest or sphere still near the teammate who can see it. Only help our own camp."""
+        lead = self.lead(bot)
+        if not lead or lead.trove.sector != bot.trove.sector:
+            return
+        for quest in lead.trove.quests.now.values():
+            if quest.deed.started_by != bot.trove.camp or quest.plan["kind"] not in ("chest", "spheres"):
+                continue
+            for eid, key in quest.parts.items():
+                if key in quest.deed.left and math.dist(quest.spot(key), lead.position) < AWAY:
+                    yield quest, eid
+
     def detector(self, bot):
         """A working detector in a sector with a player. Without a player there are no drops to collect."""
         return next((spot for one in self.gates.inside(bot.trove.sector) for spot in one.trove.detector.spots()), None)
@@ -290,6 +302,11 @@ class Squad(pvpbots.Squad):
                     bot.errand, bot.busy, bot.route = ("point", point), now + 1.0, []
                     return
                 return self.set_out(bot, ("point", point), point)
+        if lead and not late:
+            for quest, eid in self.errands(bot):
+                spot, task = quest.spot(quest.parts[eid]), ("help", (quest, eid))
+                if math.dist(spot, bot.position) < AWAY and not any(one.errand == task for one in self.here if one is not bot):
+                    return self.set_out(bot, task, spot)
         if not lead and not late:
             spot = self.detector(bot)
             if spot and math.dist(spot, bot.position) < 3 * SPOTS and sum(
@@ -320,6 +337,8 @@ class Squad(pvpbots.Squad):
         bot.route = [tuple(step) for step in found or pvpbots.through(net(bot.trove.sector), bot.position, spot)]
 
     def go(self, bot, now, seconds):
+        if bot.errand and bot.errand[0] == "help" and bot.errand[1] not in self.errands(bot):
+            bot.errand = None
         if bot.errand and bot.errand[0] == "point" and bot.errand[1] not in self.points(bot, self.lead(bot)):
             bot.errand = None
         if bot.errand and bot.errand[0] == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
@@ -334,7 +353,7 @@ class Squad(pvpbots.Squad):
             return
         what, about = bot.errand
         if bot.busy is None:
-            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS)}.get(what, 0.0)
+            bot.busy = now + {"store": STORES, "hunt": random.uniform(*FIGHTS), "help": 2.0}.get(what, 0.0)
             return
         if what == "hunt" and self.near(bot, THERE):  # those enemies are real: he shoots at them, or somebody has killed them already
             if self.foes(bot) and now < bot.busy:
@@ -354,6 +373,10 @@ class Squad(pvpbots.Squad):
             match.store(mine.camp, mine.carried)
             mine.stored, mine.carried, bot.limit = mine.stored + mine.carried, 0, random.randint(*FULL) * times
             match.tell()
+        elif what == "help" and about in self.errands(bot):
+            quest, eid = about
+            if math.dist(bot.position, quest.spot(quest.parts[eid])) < 6.0:
+                quest.finish(eid, bot)
         elif what == "gate":
             self.arrive(bot, about)
         elif what == "loot":
