@@ -94,7 +94,7 @@ def ir_yut(plan):
             if not group:
                 continue
             if step is boss:
-                step = {**step, "wards": [(HALF, pair, None)]}
+                step = {**step, "wards": [(HALF, pair, None)], "ir_yut": True}
             step = {**step, "enemies": group}
         steps.append(step)
     return steps

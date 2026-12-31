@@ -51,6 +51,37 @@ def locks(things):
     return out
 
 
+WINDOW, CLOCK = 120.0, "irYutDamage"  # local seconds per opening, as for Issakis
+
+
+def clear_clock(session):
+    for player in session.crew.members():
+        player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
+
+
+def opening(acts):
+    """The first opening lasts until half health or time runs out. The second is her last."""
+    session, step = acts.session, acts.step
+    boss, first = session.fight[0], bool(acts.wards)
+
+    def close():
+        if (session.acts is not acts or acts.step is not step or session.fight[:1] != [boss]
+                or first != bool(acts.wards) or session.monsters.get(boss, 0) <= 0 or session.strikes.over):
+            return
+        if first:
+            acts.guard()
+        else:
+            clear_clock(session)
+            session.strikes.protect(session.enemies.find(boss), True)
+            session.crew.wipe()
+            session.strikes.lost()
+
+    text = "Damage Ir Yut before the phantoms arrive." if first else "Defeat Ir Yut before time runs out."
+    for player in session.crew.members():
+        strikes.objective(player, CLOCK, "The Deathsingers", text, 0, 1, False, seconds=WINDOW)
+    session.later(WINDOW, session.step, close)
+
+
 def story(plan, things):
     """The fights without those who belong to the song, and the song before Ir Yut's fight."""
     plan = crota.ir_yut(plan)
