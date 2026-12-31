@@ -43,6 +43,7 @@ from missions import some
 CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
 CMD_NEWS = 23  # something of a skill has got somewhere, or is made: see Traits.told
 KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repeats, and what was shot (BulletData)
+KEY_SOURCE = 3  # in a CMD_EFFECT: the number of the skill (CMD_START) or of the bullet that has made it
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
@@ -1478,6 +1479,7 @@ class Prologue:
                 self.unfreeze()
             if command == CMD_START and data.get(KEY_SKILL) != JUMP_SKILL:
                 self.abilities.cast(data.get(KEY_SKILL), data.get(KEY_ID))
+                self.publicevents.cast(data.get(KEY_SKILL), data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.abilities.spell(data)
             if self.characters.role == cn_tarik.ROLE:
@@ -1490,6 +1492,8 @@ class Prologue:
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
+            if command == CMD_EFFECT:
+                self.publicevents.flies(data.get(KEY_SOURCE), data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
@@ -1513,7 +1517,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.publicevents.hit(monster) or self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
@@ -1607,6 +1611,7 @@ class Prologue:
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
+            amount = min(amount, max(0.0, hp - getattr(enemy, "least", 0.0)))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))

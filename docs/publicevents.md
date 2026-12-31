@@ -27,12 +27,39 @@ The capture bar pauses when empty. Players can cover different circles at the sa
 The script pairs each detonator with a capture point. Ours uses the 12-second quest timing.
 Completing all three unlocks Heroic even after the fast-clear cutoff. The original trigger is unknown.
 
-## Ether valves (9000102)
+## The Eyesore: the Prime Servitor (9000102)
 
-Shoot the three blue valves by the Servitor before the ordinary waves end. In `PEC1E4`
-the active, inactive and broken valves share three sites below the arena. Here the three
-active valves start two metres above the boss spawn. Their model and collision shape
-share a pivot away from the valve, so the marker follows that offset too.
+Code: `server/servitor.py`. The course is that of live as two videos show it: [9 May 2026](https://www.youtube.com/watch?v=xnXve3w-c84) (a guide to all
+public events) and [28 August 2025](https://www.youtube.com/watch?v=rflsR10pdKY) (the event in English, with its objectives).
+
+1. The Prime Servitor has a shield. Supplies Vandals (`持球暴徒`) leave a charge; thrown at the Servitor it breaks the shield.
+2. Now they can shoot it. When it has lost enough it flees and comes back with a new shield.
+3. Three Ether pumps show up (`英雄目标1-3`). All three destroyed before that shield is broken: heroic.
+4. Heroic: smaller Servitors (`白盾小魔眼`) hold the shield. Each has one of its own, which a charge breaks. Without them the big one can be shot again.
+5. The event is won when it is dead.
+
+A charge is the form `10002` of `SkillLiteTransformData` (skill 210004): a weapon with one shot, as the bomb of Arsenal Unleashed. The client
+does **not** count it as a shot (no `210` in the event of the skill). It tells of the skill (command 1, with a number), of what flies (command 2:
+`3` is the number of the skill), and a hit repeats the number of what flies: so the server knows that it was the charge, and not a grenade. Nobody can have two, and who is first takes it away from the others.
+
+In `PEC1E4` the active, inactive and broken pumps share three sites below the arena. Here the three active ones start two metres above the place of the
+boss. Their model and collision shape share a pivot away from the pump, so the marker follows that offset too.
+
+Neither video shows these numbers. They are ours: three charges for a shield, the flight at half its health, two small Servitors, two charges at a time,
+45 seconds until one that nobody takes is gone. If the only player who has the enemies on his screen goes while the others still load, it begins again.
+
+## The objective on the left
+
+In the open world the client shows the objective of an event only if its type is `TaskTypeEnum.PublicEventTask` (1) and `Task_specialTopTask` has the same
+value. Otherwise it goes on showing the quest that the player follows (`TaskSidebarNewUIProxy`). When he chooses for himself, the client asks with
+`Task.SetSpecialTopTask`. It passes over a new objective for a node that it has already: the old one has to go first. Numbers change with `bbValueList`.
+
+## How many rewards a day
+
+`RewardControlData` allows 160 a day: row 450 the normal and golden chests of both destinations together, rows 63 and 417 the purple ones. That is what
+`server/rewards.py` does. The player in the video of 9 May 2026 tried it out: after 10 heroic events the golden chest stayed locked ("claimed the maximum"),
+the purple one still opened. So the server of live had another number for the golden one than the table of the client. We found no patch note about it.
+Ours stays with the table.
 
 ## Glimmer tanks (9000103)
 
@@ -100,8 +127,11 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 
 | Here | Live |
 |---|---|
-| the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, three valves in PEC1E4, seven Glimmer tanks or six lenses in PE_Human. The last four also allow a win with half the time left | Each event had its own secret task |
+| except in The Eyesore, the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
+| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, seven Glimmer tanks or six lenses in PE_Human. The last three also allow a win with half the time left | Each event had its own secret task |
+| The Eyesore: the numbers named above; the beams between the small Servitors and the big one are missing | the videos do not show the numbers |
+| the enemies are as strong for one player as for six | not known |
+| 160 golden chests a day | 10 (see above) |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
