@@ -243,7 +243,7 @@ class Materials:
             if uid not in rewards.ground:
                 del self.drops[uid]
                 self.drops[rewards.lay(missions.BUNDLE, spot)] = spot
-            elif (self.session.position and not self.session.combat.dead
+            elif (self.session.position and not self.session.crew.down
                   and math.dist(self.session.position, spot) <= 2.5):
                 # Allow walking over a marked spot even if the client omits the pickup call.
                 rewards.pick_up(uid)

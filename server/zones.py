@@ -165,7 +165,7 @@ class Zone:
         """Whether he stands in it."""
         thing, position = missions.script(self.room)[self.keys[self.at]], self.session.position
         x, y, z = missions.place(thing)
-        return bool(position) and not self.session.combat.dead and abs(position[1] - y) < 5.0 and math.hypot(
+        return bool(position) and not self.session.crew.down and abs(position[1] - y) < 5.0 and math.hypot(
             position[0] - x, position[2] - z) < (thing["Property"].get("effectRadius") or 5.0)
 
     def among(self, inside):

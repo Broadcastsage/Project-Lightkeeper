@@ -470,7 +470,7 @@ class Hard:
                 break
             self.passed = game.round
         session.log(f"prey: the hardest form: {self.passed} rounds, {self.total} points")
-        while session.combat.dead:
+        while session.crew.down:
             yield 0.5
         if self.passed < min(self.rules["rewardRound"]):
             session.strikes.lost()
