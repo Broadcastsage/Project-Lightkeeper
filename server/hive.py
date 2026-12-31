@@ -53,7 +53,7 @@ class Hive(carried.Carried):
         self.found, self.pads, self.targets = found, pads, targets
         self.pads.seconds, self.pads.quiet, self.targets.quiet = SECONDS, True, True
         self.stage, self.begun = CIRCLES, False
-        self.swords, self.shields, self.slain = {}, {}, set()  # number of the circle -> group; the circles whose sword Knight is dead
+        self.swords, self.shields, self.slain = {}, {}, {}  # number of the circle -> group; slain: -> where its sword Knight has died
         self.crystals = False  # whether they are there
         self.turn, self.next, self.wizard = 0, 0.0, None
 
@@ -83,6 +83,20 @@ class Hive(carried.Carried):
                 self.turn, self.next = self.turn + 1, now + WAVE
 
     # ---- the sword ----
+    def shielded(self, circle):
+        group = self.shields.get(circle)
+        return bool(group and self.health(group)[0] > 0 and group.members[0].immune)
+
+    def leave_swords(self, now):
+        for circle, group in self.swords.items():
+            if circle not in self.slain and self.health(group)[0] <= 0:
+                self.slain[circle] = tuple(group.members[0].pos if group.members else group.points[0])
+                self.drop(self.slain[circle], now)
+        self.rot(now)
+        if not self.lying and not self.held:  # nothing else hurts a Knight with a shield: another sword, where the first one was
+            if spot := next((spot for circle, spot in self.slain.items() if self.shielded(circle)), None):
+                self.drop(spot, now)
+
     def hit(self, one, eid, blow=None):
         """Something of a player has hit something. Returns whether that is the business of this event only."""
         group = self.one_of(self.shields.values(), eid)
@@ -100,6 +114,7 @@ class Hive(carried.Carried):
             self.front.waiting, self.wizard = [], None
             self.swords, self.shields = {}, {}
         if self.stage == BOSS:
+            self.leave_swords(now)
             return self.fight(one)
         if not self.begun:
             self.begun = True
@@ -109,11 +124,7 @@ class Hive(carried.Carried):
             circle = number(thing)
             if self.full(key) >= SWORD and circle not in self.swords and circle not in self.slain:
                 self.knights(one, circle)
-        for circle, group in self.swords.items():
-            if circle not in self.slain and self.health(group)[0] <= 0:
-                self.slain.add(circle)
-                self.drop(group.members[0].pos if group.members else group.points[0], now)
-        self.rot(now)
+        self.leave_swords(now)
         self.attack(one, now)
         self.crystals = self.crystals or len(self.slain) == len(self.found["swords"])
         if self.crystals and len(self.targets.broken) == self.targets.total:
